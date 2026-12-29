@@ -14,7 +14,7 @@ jobs:
         with: { name: scout, path: /tmp/out }
   try:
     if: contains(github.event.head_commit.message, '[try')
-    strategy: { fail-fast: false, matrix: { what: ['forest night', 'forest day', 'beach night', 'beach day', 'ice night', 'ice day', 'lake night', 'lake day'] } }
+    strategy: { fail-fast: false, matrix: { what: ['forest day', 'ice night', 'ice day', 'lake night', 'lake day'] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -39,7 +39,7 @@ jobs:
   # the real pictures: big, both eyes, kept in rooms/out for the two apps
   final:
     if: contains(github.event.head_commit.message, '[final')
-    strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin night', 'cabin day', 'storm night'], side: [left, right] } }
+    strategy: { fail-fast: false, matrix: { what: ['forest night', 'forest day', 'beach night', 'beach day', 'ice night', 'ice day', 'lake night', 'lake day'], side: [left, right] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: rooms/out, merge-multiple: true }
       - run: |
-          ls -la rooms/out; test $(ls rooms/out/*.jpg | wc -l) = 20
+          ls -la rooms/out; test $(ls rooms/out/*.jpg | wc -l) = 52
           git config user.name build && git config user.email build@localhost && git add rooms/out && git commit -qm "Room pictures" && git pull -q --rebase && git push -q
 
   # saves the pictures of an earlier run again

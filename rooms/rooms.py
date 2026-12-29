@@ -113,8 +113,10 @@ def model(i, at, turn=0, size=None, height=None, pick=None, tilt=(0, 0), sit=Tru
     for d, m, n in parts:
         o = link(bpy.data.objects.new(n, d)); o.matrix_world = M @ m; out.append(o)
     if not quiet: say('  put', i, 'size %.2f %.2f %.2f' % tuple((hi - lo) * s)); return out
+_SEEN = {}
 def _corners(d):
-    v = np.empty(len(d.vertices) * 3); d.vertices.foreach_get('co', v); v = v.reshape(-1, 3); lo, hi = v.min(0), v.max(0); return [(a, b, c) for a in (lo[0], hi[0]) for b in (lo[1], hi[1]) for c in (lo[2], hi[2])]
+    if d.name in _SEEN: return _SEEN[d.name]
+    v = np.empty(len(d.vertices) * 3); d.vertices.foreach_get('co', v); v = v.reshape(-1, 3); lo, hi = v.min(0), v.max(0); _SEEN[d.name] = [(a, b, c) for a in (lo[0], hi[0]) for b in (lo[1], hi[1]) for c in (lo[2], hi[2])]; return _SEEN[d.name]
 BIG = {'fancy_picture_frame_01', 'fancy_picture_frame_02', 'hanging_picture_frame_02', 'sofa_03', 'ArmChair_01'}
 
 # ---------- lights: grouped, so the app can dim lamps, flicker fire and flash lightning ----------
@@ -359,7 +361,7 @@ def terrain(name, high, r0, r1, rings, segs, mat, a0=0, a1=360, index=0):
         for i in range(n): a = math.radians(a0 + (a1 - a0) * i / segs); x, y = rr * math.sin(a), rr * math.cos(a); v.append((x, y, high(x, y)))
     for j in range(rings):
         for i in range(segs): k = (i + 1) % n; f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
-    if full: c = len(v); v.append((0, 0, high(0, 0))); f += [(c, (i + 1) % n, i) for i in range(n)]
+    if full and r0 < 10: c = len(v); v.append((0, 0, high(0, 0))); f += [(c, (i + 1) % n, i) for i in range(n)]
     o = mesh(name, v, f, mat, True); o.pass_index = index; return o
 def scatter(i, n, place, height=None, picks=None, tilt=6, grow=(.8, 1.2)):
     """place(k) gives (x, y, z) or None. height: metres, or None for the model's own size."""
@@ -522,7 +524,7 @@ def penguin(x, y, z, turn, h=.62):
 def ridge(x, y, size, seed): return noise.ridged_multi_fractal(Vector((x / size, y / size, seed)), .95, 2.1, 7, .9, 2.0, noise_basis='PERLIN_ORIGINAL')
 def ICE(x, y):
     d = math.hypot(x, y); a = math.degrees(math.atan2(x, y)); near = .10 * fract(x, y * 2.6, 3.5, 4, 3) + .35 * fract(x, y, 16, 3, 6) * smooth(5, 22, d)
-    return -.10 + near * smooth(2.0, 4.5, d) + smooth(80, 240, d) * (26 + 66 * ridge(x, y, 105, 2.6)) * (.55 + .45 * math.cos(math.radians(a * 1.7 + 30)) ** 2) + 1.4 * smooth(25, 80, d) * fract(x, y, 40, 3, 9)
+    return -.10 + near * smooth(2.0, 4.5, d) + smooth(80, 240, d) * (24 + 50 * ridge(x, y, 150, 2.6)) * (.55 + .45 * math.cos(math.radians(a * 1.7 + 30)) ** 2) + 1.4 * smooth(25, 80, d) * fract(x, y, 40, 3, 9)
 def snowmat():
     if 'snow' in MAT: return MAT['snow']
     m = tex('snow_02', 2.2, (.97, .985, 1.0), rough=.55, bump=.8, depth=.04, val=1.25, sat=.3, name='snow'); nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Subsurface Weight'].default_value = 0
@@ -546,13 +548,13 @@ def ice():
     for i in range(46): o = ball((F[0] + random.uniform(-.24, .24), F[1] + random.uniform(-.24, .24), z + random.uniform(.04, .10)), random.uniform(.012, .034), ember if i % 2 else plain('coal', (.02, .015, .013), .9), (1.2, 1, .7), 8); o.lightgroup = 'lamp'
     lamp((F[0], F[1], z + .50), 150, (1, .46, .16), .14); model('folding_wooden_stool', (4.35, 2.2, ICE(4.35, 2.2) - .02), 70, height=.42)
     for x, y, t, h in ((-3.9, 5.2, 150, .72), (-4.8, 5.7, 205, .78), (-3.3, 6.3, 120, .66), (-4.3, 6.9, 185, .74), (-5.6, 5.0, 235, .44), (3.0, 7.6, 160, .72), (3.8, 8.3, 200, .66)): penguin(x, y, ICE(x, y) - .02, t, h)
-    berg = snowmat(); berg = bpy.data.materials['snow'].copy(); [setattr(nd.inputs[7], 'default_value', (.30, .58, .74, 1)) for nd in berg.node_tree.nodes if nd.type == 'MIX' and not nd.inputs[7].is_linked and nd.inputs[7].default_value[2] < .1]
+    berg = snowmat(); berg = bpy.data.materials['snow'].copy(); [setattr(nd.inputs[7], 'default_value', (.50, .70, .82, 1)) for nd in berg.node_tree.nodes if nd.type == 'MIX' and not nd.inputs[7].is_linked and nd.inputs[7].default_value[2] < .1]
     for x, y, w, h, t in ((-19, 40, 9, 6.5, 20), (26, 52, 14, 10, 50), (-44, 62, 20, 14, 10), (62, 80, 24, 17, 70), (6, 74, 15, 8, 30)):          # leaning blocks of old ice
         n = 150; vs = [(w * (i / n - .5), w * .7 * (j / n - .5), 0) for j in range(n + 1) for i in range(n + 1)]; fs = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]; o = mesh('berg', vs, fs, berg, True)
         for vv in o.data.vertices: u, q = vv.co.x / w * 2, vv.co.y / w / .7 * 2; e = max(abs(u + .12 * fract(vv.co.x, vv.co.y, w * .3, 3, t)), abs(q + .12 * fract(vv.co.y, vv.co.x, w * .3, 3, t + 1))); vv.co.z = -1.2 + (h * (.72 + .30 * u + .22 * fract(vv.co.x, vv.co.y, w * .45, 4, t)) + 1.2) * (1 - smooth(.62, .80, e))
         o.location = (x, y, ICE(x, y)); o.rotation_euler.z = math.radians(t)
     if DAY: sky('snow_field_2_puresky', 1.0, 200, (.92, .98, 1.07), 1.15, level=.50)
-    else: sky('qwantani_night_puresky', 1.0, 210, (.62, .80, 1.0), .9, level=.022); area((-40, 70, 60), (0, 10, 0), 16, 16, 9000, (.34, .95, .74), 'sky'); area((50, 30, 60), (0, 10, 0), 16, 16, 7000, (.45, .62, 1), 'sky')
+    else: sky('qwantani_night_puresky', 1.0, 210, (.62, .80, 1.0), .9, level=.022); area((-40, 70, 60), (0, 10, 0), 16, 16, 6000, (.52, .88, .92), 'sky'); area((50, 30, 60), (0, 10, 0), 16, 16, 7000, (.45, .62, 1), 'sky')
 
 def lake():
     W_ = -.62; dark = tex('dark_wooden_planks', 1.4, (.80, .62, .48), bump=.4, name='bedwood'); platform(2.1, -1.5, 3.5, tex('wood_floor_deck', 1.6, (.58, .47, .38), bump=.6, shine=.6, name='deck'), 1.6)
@@ -599,11 +601,16 @@ def load(n):
     f = [x for x in sorted(os.listdir(OUT)) if x.startswith(n) and x.endswith('.exr')][0]; i = bpy.data.images.load(f'{OUT}/{f}'); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); a = a.reshape(i.size[1], i.size[0], 4)[::-1, :, :3].copy(); bpy.data.images.remove(i); os.remove(f'{OUT}/{f}'); return np.nan_to_num(a)
 L = {g: load(g) for g in GROUPS}; envp = load('env'); al = load('alpha')[..., :1]
 back = envp if WILD else envp * (1 - al); far = np.minimum(load('far')[..., :1], 1e5); index = load('index')[..., :1]; far[al < .5] = 1e5
+if WILD:                                                                       # soft edges take the distance of the thing they belong to, or leaves would get a bright rim
+    near_ = far.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1): near_ = np.minimum(near_, np.roll(np.roll(far, dy, 0), dx, 1))
+    far = np.where((al > .02) & (al < .5), near_, far)
 if WILD:                                                                       # haze: the further, the more it takes the colour of the sky above the horizon
     h_ = envp.shape[0]; w_ = envp.shape[1]; a_, b_ = int(h_ * .22), int(h_ * .488); up = np.exp(-((b_ - np.arange(a_, b_)) / h_ / .10))[:, None, None]; k_ = w_ // 5
     wrap = lambda c: np.convolve(np.r_[c[-k_:], c, c[:k_]], np.hanning(k_ * 2 - 1), 'same')[k_:-k_]
     see = (up * (1 - al[a_:b_])).sum(0)[:, 0]; band = np.stack([wrap((up[..., 0] * envp[a_:b_, :, c]).sum(0)) for c in range(3)], 1) / (wrap(see)[:, None] + 1e-4); band = band[None]; say('haze', band.mean((0, 1)))
-    reach = {'forest': 38, 'beach': 210, 'ice': 420, 'lake': 190}[ROOM]; mist = (1 - np.exp(-np.maximum(far - 3, 0) / reach)) * al; keep = 1 - mist
+    reach = {'forest': 120 if DAY else 60, 'beach': 210, 'ice': 420, 'lake': 170}[ROOM]; mist = (1 - np.exp(-np.maximum(far - 3, 0) / reach)) * al; keep = 1 - mist
     for g in ('lamp', 'fire'): L[g] *= keep
     L['sky'] = L['sky'] * keep + band * mist
 base = L['sky'] + L['lamp'] + L['fire'] + (0 if ROOM == 'storm' else back)
@@ -614,7 +621,7 @@ def film(c):                                                                    
 def srgb(c): return np.where(c < .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-8), 1 / 2.4) - .055)
 def save(n, a, q):
     h, w = a.shape[:2]; i = bpy.data.images.new(n, w, h, alpha=False); i.colorspace_settings.name = 'Non-Color'; b = np.ones((h, w, 4), np.float32); b[..., :3] = a[::-1]; i.pixels.foreach_set(b.ravel()); S.render.image_settings.file_format = 'JPEG'; S.render.image_settings.quality = q; i.file_format = 'JPEG'; i.filepath_raw = f'{OUT}/{n}.jpg'; i.save(quality=q); bpy.data.images.remove(i); say(n, os.path.getsize(f'{OUT}/{n}.jpg') // 1024, 'KB')
-rng = np.random.default_rng(1); pic = srgb(film(base)); pic += rng.uniform(-.5, .5, pic.shape[:2])[..., None] / 255; save(f'{ROOM}_{TIME}_{SIDE}', np.clip(pic, 0, 1), 90)
+rng = np.random.default_rng(1); pic = srgb(film(base)); pic += rng.uniform(-.5, .5, pic.shape[:2])[..., None] / 255; save(f'{ROOM}_{TIME}_{SIDE}', np.clip(pic, 0, 1), 86 if WILD else 90)
 k = max(1, W // 2048)
 def small(a): h, w = a.shape[:2]; return a[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, -1).mean((1, 3))
 lum = lambda a: a @ np.array([.3, .6, .1], np.float32); tot = small(lum(base)[..., None])[..., 0] + 1e-5
