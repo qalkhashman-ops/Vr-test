@@ -3,6 +3,15 @@ on:
   push: { paths: ['rooms/**', '.github/workflows/rooms.yml'] }
 permissions: { contents: write, actions: read }
 jobs:
+  # contact sheets of free places and plants to choose from
+  scout:
+    if: contains(github.event.head_commit.message, '[scout')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install -q pillow && python3 rooms/scout.py /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: scout, path: /tmp/out }
   try:
     if: contains(github.event.head_commit.message, '[try')
     strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin day'] } }
@@ -16,8 +25,8 @@ jobs:
         if: always()
         with: { name: "${{ matrix.what }}", path: /tmp/out }
   collect:
-    needs: try
-    if: always() && contains(github.event.head_commit.message, '[try')
+    needs: [try, scout]
+    if: always() && (contains(github.event.head_commit.message, '[try') || contains(github.event.head_commit.message, '[scout'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
