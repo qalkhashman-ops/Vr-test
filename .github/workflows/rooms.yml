@@ -23,4 +23,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: /tmp/out, merge-multiple: true }
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: cd /tmp/out && rm -f *.exr && git init -q -b iphone-shots && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm try && git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" iphone-shots
+        run: |
+          mkdir -p /tmp/out && cd /tmp/out && rm -f *.exr; for h in rogland_moonlit_night rogland_clear_night lakeside_night moonlit_golf narrow_moonlit_road qwantani_moonrise blaubeuren_night qwantani_night clarens_night_01 satara_night dikhololo_night preller_drive snowy_forest snowy_park_01 winter_evening misty_pines snowy_hillside winter_lake_01; do curl -fsS -A D3X-rooms/1.0 -o sky_$h.png "https://cdn.polyhaven.com/asset_img/primary/$h.png?height=200" || true; done; for f in sky_*.png; do convert $f -background black -flatten ${f%.png}.jpg 2>/dev/null; rm $f; done
+           git init -q -b iphone-shots && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm try && git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" iphone-shots
