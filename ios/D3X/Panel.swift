@@ -91,6 +91,8 @@ final class Panel {
 
     // ---- touch, in panel pixels
     private var pressed: Int?
+    /// A plain button that can be clicked the moment the fingers touch, so not a slider.
+    func instant(_ x: CGFloat, _ y: CGFloat) -> Bool { guard let i = items.last(where: { ($0.tap != nil || $0.drag != nil) && $0.rect.contains(CGPoint(x: x, y: y)) }) else { return false }; return i.tap != nil && i.drag == nil }
     func down(_ x: CGFloat, _ y: CGFloat) {
         pressed = items.lastIndex { ($0.tap != nil || $0.drag != nil) && $0.rect.contains(CGPoint(x: x, y: y)) }
         if let i = pressed { if let d = items[i].drag { slideTo(i, x, d) } } else { web?.down(x, y) }

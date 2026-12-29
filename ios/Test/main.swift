@@ -8,7 +8,7 @@ for l in lines {
     let f = p.dropFirst().map { Float($0)! }
     if p[0] == "I" {
         let w = (0..<21).map { V3(f[42 + $0], f[63 + $0], f[84 + $0]) }
-        k.add(Array(f[0..<21]), Array(f[21..<42]), w, .id, V3(-0.065, 0.024, -0.062), Double(p[106])!, 0.185, 1, Int(f[106]))
+        k.add(Array(f[0..<21]), Array(f[21..<42]), w, .id, V3(-0.065, 0.024, -0.062), Double(p[106])!, 1, Int(f[106]))
     } else {
         let at = Double(p[1])!, q = k.pose(at)!, a = k.aim(at)!
         for i in 0..<21 { worst = max(worst, simd_length(q[i] - V3(f[1 + i * 3], f[2 + i * 3], f[3 + i * 3]))) }

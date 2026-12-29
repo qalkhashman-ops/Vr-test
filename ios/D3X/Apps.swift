@@ -12,7 +12,7 @@ final class Apps {
         let icons: [(String, () -> Void)] = [(Ico.grid, { [unowned self] in launcher() }), (Ico.web, { [unowned self] in browser() }), (Ico.play, { [unowned self] in youtube() }), (Ico.chat, { [unowned self] in discord() }), (Ico.hill, { [unowned self] in rooms() }), (Ico.set, { [unowned self] in settings() }), (Ico.aim, { [unowned self] in vr.recenter(); say("Centred") }), (Ico.half, { [unowned self] in cfg.light.toggle(); cfg.save(); say(cfg.light ? "Light mode" : "Dark mode") })]
         dock = Panel("dock", 160 * icons.count, 160, 0.15 * Float(icons.count), chrome: false, slices: icons.count, step: 0.098, tilt: true)
         dock.build = { _ in icons.enumerated().map { i, a in Item(rect: CGRect(x: 160 * i, y: 0, width: 160, height: 160), icon: a.0, tap: a.1) } }
-        dock.place(0, -0.46, 1.7); vr.panels.append(dock)
+        dock.place(0, -0.44, 1.7); vr.panels.append(dock)
         toast = Panel("toast", 900, 90, 0.85, chrome: false); toast.build = { [unowned self] _ in [Item(rect: R(20, 5, 860, 80), text: toastText, size: 27, lines: 2)] }; toast.place(0, 0.34, 1.5); toast.headLocked = true; toast.visible = false; vr.panels.append(toast)
         wheel = Panel("wheel", 760, 760, 0.60, chrome: false, tilt: true); wheel.round = true; wheel.visible = false; vr.panels.append(wheel)
         makeKeys(); restore()
@@ -32,7 +32,7 @@ final class Apps {
         }
         let base = Geo.yawOf(vr.head), used = vr.panels.filter { $0.chrome && $0.visible && !$0.closing }
         let spot = ([0, -0.95, 0.95, -1.9, 1.9, 2.8] as [Float]).first { s in !used.contains { abs(Geo.wrap($0.yaw - base - s)) < 0.6 } } ?? 0
-        p.place(Geo.wrap(base + spot), 0.04 + rise, 1.9 * stretch); vr.panels.append(p); focus(p); return p
+        p.place(Geo.wrap(base + spot), eye + rise, 1.9 * stretch); vr.panels.append(p); focus(p); return p
     }
     func focus(_ p: Panel) { focused = p; vr.panels.forEach { $0.web?.fast = $0 === p }; vr.raise(p); vr.raise(dock); if keys.visible { vr.raise(keys); placeKeyboard() } }
     private func button(_ r: CGRect, _ t: String, _ on: Bool = false, _ a: @escaping () -> Void) -> Item { Item(rect: r, text: t, size: 24, bg: on ? Ink.pick : Ink.raise, tap: a) }
@@ -114,32 +114,14 @@ final class Apps {
             i += slider(R(b, 360, w, 88), "Picture height", -10, 10, cfg.lift, String(format: "%.1f mm", cfg.lift)) { [unowned self] in cfg.lift = $0 }
             i += slider(R(b, 454, w, 88), "Pinch (higher clicks more easily)", 0.6, 1.6, cfg.pinch, String(format: "%.2fx", cfg.pinch)) { [unowned self] in cfg.pinch = $0 }
             i += slider(R(b, 548, w, 88), "Looking time", 0.6, 4, cfg.lookWait, String(format: "%.1f s", cfg.lookWait)) { [unowned self] in cfg.lookWait = $0 }
-            i += [button(R(a, 704, 265, 60), "Train my hand", true) { [unowned self] in train() }, button(R(a + 283, 704, 265, 60), "Reset lens") { [unowned self] in cfg.standardLens() }, button(R(b, 642, 265, 60), "Recentre") { [unowned self] in vr.recenter() }, button(R(b + 283, 642, 265, 60), "Main menu") { [unowned self] in vr.leave() }]
+            i += [button(R(a, 704, 548, 60), "Reset lens") { [unowned self] in cfg.standardLens() }, button(R(b, 642, 265, 60), "Recentre") { [unowned self] in vr.recenter() }, button(R(b + 283, 642, 265, 60), "Main menu") { [unowned self] in vr.leave() }]
             let h = vr.hands, n = vr.pointers.first { !$0.gaze && $0.active }, w8 = vr.panels.last { $0.web != nil }?.web
             i.append(Item(rect: R(120, 1040, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
         p?.redrawEvery = 0.5
     }
-    /// Open hand, then three pinches. Pinches do not click while this runs.
-    private func train() {
-        var t = Trainer(), last = 0.0, closing = false; vr.training = true
-        let p = window("train", "Train my hand", 900, 440, 1.2) { [unowned self] p in
-            let now = CACurrentMediaTime(); if let h = vr.pointers.first(where: { !$0.gaze && $0.active && $0.seen != last }) { last = h.seen; t.feed(h.ratio, now) }; t.tick(now)
-            let (big, small): (String, String)
-            switch t.step {
-            case .show: (big, small) = ("Hold one hand up", "Palm towards the headset, about an arm's length away")
-            case .open: (big, small) = ("Keep it open", "Spread your thumb and index finger apart")
-            case .pinch: (big, small) = ("Pinch \(min(t.pinches + 1, 3)) of 3", "Touch thumb and index finger, then open them again")
-            case .done: (big, small) = ("All set", "Your pinch is saved on this phone"); if !closing { closing = true; cfg.start = t.start; cfg.pinch = 1; cfg.save(); vr.training = false; DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in self?.vr.close(p) } }
-            case .failed: (big, small) = ("That did not work", "Use good light and keep your whole hand in view"); vr.training = false
-            }
-            var i = [Item(rect: R(30, 110, 840, 60), text: big, size: 40), Item(rect: R(30, 180, 840, 40), text: small, color: Ink.dim)]
-            for n in 0..<3 { i.append(Item(rect: R(370 + 60 * CGFloat(n), 250, 40, 40), bg: n < t.pinches ? .white : Ink.raise, corner: 20)) }
-            if t.step == .failed { i.append(button(R(320, 330, 260, 66), "Try again", true) { [unowned self] in t = Trainer(); vr.training = true }) }
-            return i }
-        p?.redrawEvery = 0.03; p?.onClose = { [weak self] in self?.vr.training = false }; if p == nil { vr.training = false }
-    }
 
     // ---------- all windows together ----------
+    private let eye: Float = -0.08          // windows open a little below eye level: that is where the eyes rest, and hands reach them without being held high
     private var swept: Float = 0, stretch: Float = 1; private(set) var rise: Float = 0
     /// Pushes everything away or pulls it closer, together.
     func scaleAll(_ k: Float) {
@@ -168,7 +150,7 @@ final class Apps {
     }
     func showKeys() { let fresh = !keys.visible; keys.visible = true; placeKeyboard(fresh); vr.raise(keys); focused?.refresh() }
     func hideKeys() { keys.visible = false; focused?.refresh() }
-    func placeKeyboard(_ snap: Bool = false) { if keys.visible, let f = focused { keys.place(f.goalYaw, -0.36 + rise, max(0.5, min(1.25, f.goalDist * 0.8)), snap: snap) } }
+    func placeKeyboard(_ snap: Bool = false) { if keys.visible, let f = focused { keys.place(f.goalYaw, -0.41 + rise, max(0.5, min(1.25, f.goalDist * 0.8)), snap: snap) } }
     func lookKeys(_ dt: Float, _ x: CGFloat, _ y: CGFloat) {
         let was = looker.key, hit = looker.step(dt, x, y, rects, cfg.lookWait), now = CACurrentMediaTime()
         if looker.key != was || hit >= 0 || now - keyAt > 0.05 { keyAt = now; keys.refresh() }

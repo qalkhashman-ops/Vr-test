@@ -4,9 +4,13 @@ import QuartzCore
 
 /// Camera in, hands out. Pictures are read one at a time on their own thread; newer ones replace each other meanwhile, so the next one read is always fresh.
 final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int, tips: Bool, edge: Float }
+    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int, tips: Bool, whole: Bool, size: Float, edge: Float }
     private let session = AVCaptureSession(), queue = DispatchQueue(label: "hands", qos: .userInteractive)
-    private var solo: HandLandmarker?, duo: HandLandmarker?, both = false, alone = 0, turn = 0, lastMs = 0
+    private var solo: HandLandmarker?, duo: HandLandmarker?, both = false, alone = 0, lastMs = 0
+    // Searching for the second hand takes as long as several readings. It happens on the side, so the hand in use never has to wait for it.
+    private let scout = DispatchQueue(label: "scout", qos: .userInitiated); private var scouting = false, scoutAt = 0.0, duoMs = 0
+    /// The hand in use is not busy: a second hand is usually raised while the first one rests.
+    var calm = true
     private(set) var tanX: Float = 1.2, tanY: Float = 0.9
     private(set) var eyeToCamera = V3(-0.060, 0.022, -0.055)
     /// Changes to the lens chosen in the settings.
@@ -74,10 +78,15 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let pic = try? MPImage(pixelBuffer: px) else { return }
         let ms = max(Int(taken * 1000), lastMs + 1); lastMs = ms
         var r: HandLandmarkerResult?
-        if let d = duo, both { r = try? d.detect(videoFrame: pic, timestampInMilliseconds: ms); if (r?.landmarks.count ?? 0) < 2 { alone += 1; if alone > 20 { both = false; alone = 0 } } else { alone = 0 } }
-        else {
-            r = try? one.detect(videoFrame: pic, timestampInMilliseconds: ms); turn += 1
-            if let d = duo, r?.landmarks.count == 1, turn % (wantBoth ? 5 : 14) == 0, let q = try? d.detect(videoFrame: pic, timestampInMilliseconds: ms), q.landmarks.count == 2 { r = q; both = true; alone = 0 }
+        if let d = duo, both, !scouting {
+            duoMs = max(ms, duoMs + 1); r = try? d.detect(videoFrame: pic, timestampInMilliseconds: duoMs)
+            if (r?.landmarks.count ?? 0) < 2 { alone += 1; if alone > (wantBoth ? 12 : 5) { both = false; alone = 0; scoutAt = from } } else { alone = 0 }
+        } else {
+            r = try? one.detect(videoFrame: pic, timestampInMilliseconds: ms)
+            if let d = duo, r?.landmarks.count == 1, !scouting, from - scoutAt > (wantBoth ? 0.35 : calm ? 1.2 : 4) {
+                scouting = true; scoutAt = from; duoMs = max(ms, duoMs + 1); let at = duoMs
+                scout.async { [self] in let n = (try? MPImage(pixelBuffer: px)).flatMap { try? d.detect(videoFrame: $0, timestampInMilliseconds: at) }?.landmarks.count ?? 0; queue.async { self.scouting = false; if n == 2 { self.both = true; self.alone = 0 } } }
+            }
         }
         let now = CACurrentMediaTime(); frames += 1; delays += now - taken; works += now - from
         if now - since > 1 { rate = Int((Double(frames) / (now - since)).rounded()); delay = Int(delays / Double(frames) * 1000); work = Int(works / Double(frames) * 1000); frames = 0; delays = 0; works = 0; since = now }
@@ -88,7 +97,8 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             // Points outside the picture are guesses. A hand that is mostly outside is left where it was last seen well, instead of twisting.
             let room = lm.map { min(min($0.x, 1 - $0.x), min($0.y, 1 - $0.y)) }; if room.filter({ $0 < 0 }).count >= 9 { continue }
             let name = n < g.handedness.count ? g.handedness[n].first?.categoryName : nil
-            list.append(Seen(x: lm.map { ($0.x - 0.5) * 2 * tx }, y: lm.map { (0.5 - $0.y) * 2 * ty }, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0, tips: room[4] > -0.01 && room[8] > -0.01, edge: ((0.05 - (room.min() ?? 1)) / 0.10).clamped(0, 1)))
+            let x = lm.map { ($0.x - 0.5) * 2 * tx }, y = lm.map { (0.5 - $0.y) * 2 * ty }, size = max(hypotf(x[0] - x[9], y[0] - y[9]), 1.35 * hypotf(x[5] - x[17], y[5] - y[17]))
+            list.append(Seen(x: x, y: y, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0, tips: room[4] > -0.01 && room[8] > -0.01, whole: (room.min() ?? 0) > 0.01, size: size, edge: ((0.05 - (room.min() ?? 1)) / 0.10).clamped(0, 1)))
         }
         DispatchQueue.main.async { self.found?(list, taken, now) }
     }

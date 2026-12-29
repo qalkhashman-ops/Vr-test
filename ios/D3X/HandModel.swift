@@ -39,51 +39,73 @@ struct Follow {
     }
 }
 
-/// Pinch on and off. On means the fingertips really touch; off comes as soon as they open a little from their closest point.
+/// Follows the palm. Every picture is about a tenth of a second old when it has been read, so this draws a line through the last few places and looks ahead along it.
+/// But only while the hand is clearly moving and not slowing down: on a recording of a real hand anything more made the cursor fly past the place where the hand stopped.
+struct Glide {
+    private var list: [(t: Double, x: V3)] = [], x = V3(0, 0, 0), v = V3(0, 0, 0)
+    private var fix = V3(0, 0, 0), fixAt = -1.0, seenAt = -1.0, last = -1.0, sure: Float = 0
+    private(set) var speed: Float = 0
+    private static let far: Float = 0.030                    // metres it may look ahead at most
+    mutating func reset() { list = []; last = -1; seenAt = -1; fixAt = -1; fix = .zero; v = .zero; speed = 0; sure = 0 }
+    /// A straight line through the places of the last .4 seconds. The newest count most, span says how much.
+    private func line(_ span: Double) -> (V3, V3)? {
+        let now = list.last!.t; var s = 0.0, m = 0.0, mean = SIMD3<Double>(0, 0, 0), used = 0
+        for p in list { let d = p.t - now; if d < -0.4 { continue }; let w = Foundation.exp(d / span); s += w; m += w * d; mean += SIMD3<Double>(p.x) * w; used += 1 }
+        m /= s; mean /= s; var q = 0.0, c = SIMD3<Double>(0, 0, 0)
+        for p in list { let d = p.t - now; if d < -0.4 { continue }; let w = Foundation.exp(d / span), e = d - m; q += w * e * e; c += (SIMD3<Double>(p.x) - mean) * (w * e) }
+        if used < 3 || q < 1e-7 { return nil }
+        let pace = c / q; return (V3(mean - pace * m), V3(pace))
+    }
+    mutating func add(_ z: V3, _ now: Double) {
+        let shown = seenAt > 0 && last > 0 ? at(seenAt) : nil
+        if list.count == 10 { list.removeFirst() }; list.append((now, z)); last = now
+        if let a = line(0.08), let b = line(0.04) {
+            x = a.0; v = a.1; let q = simd_dot(v, v); speed = sqrt(q); let keeps = simd_dot(b.1, v) / max(q, 1e-6)
+            sure = q / (q + 0.0081) * ((keeps - 0.92) / 0.08).clamped(0, 1)
+        } else { x = z; v = .zero; speed = 0; sure = 0 }
+        // A new picture never moves the hand in one step: whatever it changes is blended in over the next few frames.
+        if let s = shown { fix = s - ahead(seenAt); fixAt = seenAt }
+    }
+    /// The place without blending, for judging a new picture.
+    func ahead(_ now: Double) -> V3 { x + v * min(Float(now - last).clamped(0, 0.28) * 0.8 * sure, Glide.far / max(speed, 0.01)) }
+    mutating func at(_ now: Double) -> V3 { let q = ahead(now); if now > seenAt { seenAt = now }; return fixAt > 0 ? q + fix * exp(-Float(max(now - fixAt, 0)) * 30) : q }
+}
+
+/// Pinch on and off, judged only by how far apart the fingertips are in the camera picture. Worked out from a recording of a real hand on a real phone:
+/// the distance in the picture is very clean, the model's idea of depth is off by centimetres even when the fingers touch, and a tap is often over after one to three pictures.
+/// So one clear picture of touching fingers is enough, and everything is measured against how far this hand opens its fingers.
 final class PinchSense {
     private(set) var on = false
+    /// Distance of the fingertips in the picture over the size of the palm in the picture.
     private(set) var gap: Float = 1
-    private(set) var limit: Float = 0.185
-    /// How shaky the readings of this camera are. A shaky one has to show more, for longer.
-    private(set) var noise: Float = 0.01
-    private let soft = OneEuro(6, 5, 5)
-    private var rate: Float = 0, t = -1.0, low: Float = 1, high: Float = 0, n = 0, still: Float = 0, highAt = -9.0, learned: Float = 0, trough: Float = 1
-    private var apart: Float = 0, wide: Float = 0.6, held: Float = 0, last: Float = 1, older: Float = 1
-    func lost(_ forget: Bool) { on = false; n = 0; t = -1; soft.reset(); rate = 0; still = 0; trough = 1; held = 0; apart = 0; if forget { high = 0 } }
+    /// The gap that counts as touching right now.
+    private(set) var limit: Float = 0.15
+    /// How far apart these fingers are when they are open.
+    private(set) var open: Float = 0.32
+    /// True while a window is being moved: then the fingers have to open clearly before it lets go.
+    var firm = false
+    /// How fast the fingers close, palms per second. Above 0: closing.
+    private(set) var closing: Float = 0
+    private var t = -1.0, before: Float = 1, low: Float = 1, armed = false, apart: Float = 0, near = 0
+    /// forget also makes a hand that shows up already pinched open once before it can click.
+    func lost(_ forget: Bool) { on = false; t = -1; apart = 0; near = 0; closing = 0; if forget { armed = false } }
     @discardableResult
-    func step(_ reading: Float, _ now: Double, _ speed: Float, _ start: Float, _ loose: Float) -> Bool {
-        let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2)
-        if t < 0 { last = reading; older = reading }
-        // The middle one of three readings: a fingertip put in the wrong place once changes nothing. How far single readings stick out tells how shaky the camera is.
-        let raw = max(min(reading, last), min(max(reading, last), older)); noise += (min(abs(last - raw), 0.2) - noise) * (1 - exp(-dt * 0.8)); older = last; last = reading
-        let before = gap, s = ((noise - 0.004) / 0.010).clamped(0, 1); gap = soft.step(raw * s + reading * (1 - s), now)
-        if t < 0 { t = now; rate = 0 } else { t = now; rate += (1 - exp(-dt * 40)) * ((gap - before) / dt - rate) }
-        trough = min(trough, gap)
-        if gap > trough + 0.22 {
-            if trough < 0.25 { let to = (trough + 0.050 - start).clamped(-0.012, 0.012); learned += (to - learned) * (to < learned ? 0.4 : 0.10) }
-            trough = gap
-        }
-        limit = start + learned
-        let rush = (speed / 0.8).clamped(0, 1), shaky = ((noise - 0.006) / 0.024).clamped(0, 1)
-        if on {
-            low = gap < low ? low + (gap - low) * 0.6 : low + (gap - low) * (1 - exp(-dt * 1.1))
-            // A clear opening lets go at once. A small one has to last, and longer when the camera is shaky or the hand is moving fast.
-            let open = (0.085 + 0.125 * rush + 0.13 * shaky) / loose, clear = gap > low + open * 1.7 && (rate > 0.8 || shaky < 0.3)
-            apart = gap > low + open ? apart + dt * (clear ? 2 : 1) : max(0, apart - dt * 2)
-            if apart > 0.055 + 0.11 * shaky { on = false; n = 0; high = gap; highAt = now; still = 0; held = 0; apart = 0 }
+    func step(_ raw: Float, _ now: Double, _ ease: Float, _ whole: Bool = true) -> Bool {
+        let dt: Float = t < 0 ? 0.05 : Float(now - t).clamped(0.004, 0.3); if t < 0 { before = raw }; t = now
+        closing += ((before - raw) / dt - closing) * (1 - exp(-dt * 25)); gap = raw
+        if !on { open = (open + (raw - open) * (1 - exp(-dt * (raw > open ? 6 : 0.4)))).clamped(0.20, 0.50) }
+        limit = (open * 0.47).clamped(0.115, 0.17) * ease
+        if !on {
+            if raw > limit + 0.05 { armed = true }
+            near = raw < limit || near > 0 && raw < limit + 0.04 ? near + 1 : 0
+            // one picture is enough when the fingers are clearly together. Just below the limit, or after a jump from wide open, it has to be seen twice.
+            if armed && (near >= 2 || near == 1 && raw < limit * 0.85 && before < 0.42 && whole) { on = true; armed = false; low = raw; apart = 0 }
         } else {
-            if gap >= high || gap > limit + 0.25 { high = max(high, gap); highAt = now }
-            let ready = high > limit * 1.3 || (high > 0 && gap < high - 0.07 && high > low + 0.05)
-            n = !ready ? 0 : gap < limit ? n + 1 : max(0, n - 1)
-            let calm = gap < limit + 0.020 && abs(rate) < 0.45 && high > gap + 0.22 && now - highAt < 0.7
-            still = calm ? still + dt : 0
-            // Many cameras never show fingers quite touching. So closing to about half of the usual distance and staying there is a pinch too.
-            wide = (wide + (gap - wide) * (1 - exp(-dt * (gap > wide ? 6 : 0.25)))).clamped(0.42, 0.8)
-            let near = gap < min(0.30, wide * 0.56) && abs(rate) < 0.7 && high > gap + 0.16 && now - highAt < 1.2
-            held = near ? held + dt : max(0, held - dt * 2)
-            if n >= 2 || (n == 1 && gap < limit * 0.8) || still > 0.07 || held > 0.10 + 0.05 * shaky { on = true; n = 0; low = gap; still = 0; held = 0; apart = 0 }
+            low = min(low, raw); let free = max(limit + 0.045, low + (open - low) * 0.34) + (firm ? 0.06 : 0)
+            apart = raw > free + 0.07 ? apart + 0.08 : raw > free ? apart + dt : 0
+            if apart > 0.06 { on = false; near = 0; apart = 0; if raw > limit + 0.05 { armed = true } }
         }
-        return on
+        before = raw; return on
     }
 }
 
@@ -92,13 +114,15 @@ final class HandTrack {
     /// Above 0: the model names real hands. Below 0: it names them as in a mirror. Learned from pinches.
     static var names: Float = 0.4
     static let deepPart: Float = 0.4, ahead: Float = 0.035
-    private var palm = Follow(1.5, 45, 0.25)
+    private var palm = Glide()
+    /// From the palm to the point between thumb and finger. Follows the fingers gently while they are open and rests while they close, so a pinch does not push the cursor away.
+    private var offs = V3(0, 0, 0), hasOffs = false
     private var parts = [Follow](repeating: Follow(3, 40, 0.20), count: 21)
     private let near = OneEuro(1, 2.5)
     private var odd = 0
     let pinch = PinchSense()
     private var far: [Float] = [], t = -1.0
-    private var size: Float = 0, measured = 0, tag: Float = 0, proof: Float = 0, up: Float = 0
+    private var tag: Float = 0, proof: Float = 0, up: Float = 0
     private(set) var depth: Float = 0.45
     /// How well the points and the hand's shape fit together, compared with what this camera usually manages. Smeared pictures fit badly.
     private(set) var trust: Float = 1
@@ -115,13 +139,13 @@ final class HandTrack {
 
     func lost(_ forget: Bool) {
         palm.reset(); for i in 0..<21 { parts[i].reset() }
-        near.reset(); t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; far = []; reach = [1.4, 1.4, 1.4, 1.4]
-        if forget { proof = 0; measured = 0 }
+        near.reset(); hasOffs = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; far = []; reach = [1.4, 1.4, 1.4, 1.4]
+        if forget { proof = 0 }
         pinch.lost(forget)
     }
     /// tips: false when thumb or index finger is outside the picture. Then nobody knows whether they touch, so a pinch neither starts nor ends.
     /// x, y: the 21 points as tangents in the camera picture. w: the model's own 3D shape in metres, y up, z away from the camera.
-    func add(_ x: [Float], _ y: [Float], _ w: [V3], _ head: M3, _ cam: V3, _ now: Double, _ start: Float, _ loose: Float, _ label: Int = 0, tips: Bool = true) {
+    func add(_ x: [Float], _ y: [Float], _ w: [V3], _ head: M3, _ cam: V3, _ now: Double, _ ease: Float, _ label: Int = 0, tips: Bool = true, whole: Bool = true) {
         let mx = x.reduce(0, +) / 21, my = y.reduce(0, +) / 21
         let mean = w.reduce(V3(0, 0, 0), +) / 21
         let ray = Geo.norm(V3(mx, my, -1)), turn = Geo.towards(ray)
@@ -142,21 +166,20 @@ final class HandTrack {
             if jump > 0.17 + palm.speed * 0.08 { odd += 1; if odd < 3 { return } }
             if odd >= 3 { palm.reset(); for i in 0..<21 { parts[i].reset() } }
         }
-        odd = 0; palm.add(c, now, trust)
+        odd = 0; palm.add(c, now)
         // a single point that leaps away while the hand does not is ignored once
         for i in 0..<21 { let q = p[i] - c; if t >= 0 && odds[i] == 0 && simd_length(parts[i].ahead(now) - q) > 0.020 { odds[i] = 1; continue }; odds[i] = 0; parts[i].add(q, now, trust) }
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2); t = now
-        judge(x, y, m, ray, now, dt, start, loose, label, tips)
+        judge(x, y, m, ray, now, dt, ease, label, tips, whole)
+        let shut = pinch.on || pinch.gap < pinch.open * 0.80 || pinch.closing > 0.7, g: Float = !hasOffs ? 1 : pinch.on ? 0 : 1 - exp(-dt * (shut ? 0.4 : 5)); hasOffs = true
+        offs += (p[4] * 0.56 + p[8] * 0.44 - c - offs) * g
     }
-    private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ start: Float, _ loose: Float, _ label: Int, _ tips: Bool) {
-        measured = min(measured + 1, 60); size += (simd_length(m[9] - m[0]) - size) / Float(measured)
-        let palmLength = max(size, 0.05)
-        let zt = depth - (m[4].z + m[8].z) * 0.425
-        let v = V3((x[4] - x[8]) * zt, (y[4] - y[8]) * zt, 0), along = simd_dot(v, ray)
-        let flat = sqrt(max(simd_dot(v, v) - along * along, 0)) / palmLength
-        let deep = max(abs(simd_dot(m[4], ray) - simd_dot(m[8], ray)) / palmLength - 0.20, 0) * 0.6      // the picture decides whether fingers touch; the guessed depth only speaks up when it is far off
+    private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ ease: Float, _ label: Int, _ tips: Bool, _ whole: Bool) {
+        // Only the picture decides whether the fingers touch. The guessed depth is off by centimetres even when they do.
+        func far(_ a: Int, _ b: Int) -> Float { hypotf(x[a] - x[b], y[a] - y[b]) }
+        let palmSeen = max(far(0, 9), 1.35 * far(5, 17), 1e-3)
         let curled = reach[0] < 1.08 && reach[1] < 1.08                                 // a fist is not a pinch
-        if tips { pinch.step(sqrt(flat * flat + deep * deep) + (curled && !pinch.on ? 0.3 : 0), now, palm.speed, start, loose) }
+        if tips { pinch.step(far(4, 8) / palmSeen + (curled && !pinch.on ? 0.3 : 0), now, ease, whole) }
         let n = Geo.norm(simd_cross(m[5] - m[0], m[17] - m[0]))
         var bend: Float = 0; for f in [8, 12, 16, 20] { bend += simd_dot(m[f] - m[f - 3], n) / 4 }
         let bent = (bend / 0.03).clamped(-1, 1), k = max((abs(bent) - 0.25) / 0.75, 0)
@@ -177,8 +200,8 @@ final class HandTrack {
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
     func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.indices.map { c + parts[$0].at(now) } }
-    /// The cursor point: between thumb and finger, where they meet when they close. The thumb moves less, so it counts a little more. Nothing is added and nothing is held back.
-    func between(_ now: Double) -> V3? { if t < 0 { return nil }; let c = palm.at(now), a = parts[4].at(now), b = parts[8].at(now); return c + a * 0.56 + b * 0.44 }
+    /// The cursor point: between thumb and finger as they were when open. It moves only with the hand itself.
+    func between(_ now: Double) -> V3? { t < 0 ? nil : palm.at(now) + offs }
     func aim(_ now: Double) -> V3? { between(now).map { Geo.norm($0) } }
     /// Direction to the tip of the pointer finger, a touch ahead of it.
     func tip(_ now: Double) -> V3? { if t < 0 { return nil }; let a = parts[8].at(now), b = parts[7].at(now); return Geo.norm(palm.at(now) + a + (a - b) * 0.5) }

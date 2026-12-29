@@ -38,38 +38,6 @@ struct Spring {
     }
 }
 
-/// Learns one person's pinch: an open hand, then three pinches.
-final class Trainer {
-    enum Step { case show, open, pinch, done, failed }
-    private(set) var step = Step.show
-    private(set) var start: Float = 0
-    var pinches: Int { lows.count }
-    private var opens: [Float] = [], lows: [Float] = []
-    private var t0 = 0.0, open: Float = 0, low: Float = 9, closed = false, retries = 0
-    func feed(_ r: Float, _ now: Double) {
-        switch step {
-        case .show: step = .open; t0 = now
-        case .open:
-            opens.append(r)
-            if now - t0 > 2 && opens.count >= 15 {
-                open = opens.sorted()[opens.count / 4]
-                if open < 0.5 { opens = []; t0 = now; retries += 1; if retries > 2 { step = .failed } } else { step = .pinch; t0 = now }
-            }
-        case .pinch:
-            if !closed && r < open * 0.55 { closed = true; low = r }
-            else if closed {
-                low = min(low, r)
-                if r > open * 0.7 {
-                    closed = false; lows.append(low)
-                    if lows.count == 3 { let c = max(lows.sorted()[1], lows.max()! * 0.8); start = (c + 0.05).clamped(0.13, 0.27); step = .done }
-                }
-            }
-        default: break
-        }
-    }
-    func tick(_ now: Double) { if step == .pinch && now - t0 > 12 { step = .failed } }
-}
-
 /// Typing by looking: rest the dot on a key until it fills up.
 final class LookTyper {
     private(set) var key = -1
@@ -143,11 +111,10 @@ final class Aimer {
     private var sy: Float = 0, sp: Float = 0, vy: Float = 0, vp: Float = 0, has = false, speed: Float = 0, was = false, offY: Float = 0, offP: Float = 0, trail: [(Double, V3)] = []
     private(set) var shown = V3(0, 0, -1)
     func reset() { has = false; was = false; speed = 0; offY = 0; offP = 0; trail = [] }
-    private func soft(_ a: Float, _ b: Float, _ x: Float) -> Float { let u = ((x - a) / (b - a)).clamped(0, 1); return u * u * (3 - 2 * u) }
     /// late: age of the camera picture in seconds. brisk: above 1 follows the hand faster, below 1 more gently.
     func step(_ aim: V3, _ pinch: Bool, _ now: Double, _ dt: Float, _ late: Double, _ brisk: Float = 1) -> V3 {
         let ty = Geo.rayYaw(aim), tp = Geo.rayPitch(aim); if !has { has = true; sy = ty; sp = tp; vy = 0; vp = 0 }
-        let pull = (25 + 37 * soft(0.04, 0.55, speed)) * brisk; var left = dt
+        let pull = (32 + 38 * (speed / 0.21).clamped(0, 1)) * brisk; var left = dt
         while left > 1e-5 { let h = min(left, 0.005), ay = Geo.wrap(ty - sy) * pull * pull - vy * 2 * pull, ap = (tp - sp) * pull * pull - vp * 2 * pull; vy += ay * h; vp += ap * h; sy = Geo.wrap(sy + vy * h); sp += vp * h; left -= h }
         speed += (hypotf(vy, vp) - speed) * (1 - exp(-dt * 14))
         // Closing the fingers quickly nudges the point between them. So a click counts where the cursor was a moment earlier, if that is close by.
