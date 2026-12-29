@@ -10,14 +10,15 @@ struct Follow {
     init(_ calm: Float, _ quick: Float, _ gain: Float) { self.calm = calm; self.quick = quick; self.gain = gain }
     mutating func reset() { t = -1; seenAt = -1; fixAt = -1; fix = .zero }
     private func mix(_ cut: Float, _ dt: Float) -> Float { 1 / (1 + 1 / (6.2832 * cut * dt)) }
-    mutating func add(_ z: V3, _ now: Double) {
+    /// trust: 0..1, how believable this picture is. A smeared one only nudges, a sharp one leads.
+    mutating func add(_ z: V3, _ now: Double, _ trust: Float = 1) {
         if t < 0 { x = z; v = .zero; a = .zero; fix = .zero; t = now; speed = 0; return }
         let shown = seenAt > 0 ? at(seenAt) : nil
         let dt = Float(now - t).clamped(0.004, 0.2); t = now
         let e = z - (x + v * dt)
         let miss = simd_length(e) / dt
-        let k = mix(calm + quick * max(speed, 0.5 * miss), dt)
-        let b = mix(0.4 + 8 * min(miss, 1), dt) * 0.9
+        let k = mix((calm + quick * max(speed, 0.5 * miss)) * trust, dt)
+        let b = mix((0.4 + 8 * min(miss, 1)) * trust, dt) * 0.9
         let c = mix(10, dt)
         let dv = e * (b / dt)
         x += v * dt + e * k
@@ -43,13 +44,19 @@ final class PinchSense {
     private(set) var on = false
     private(set) var gap: Float = 1
     private(set) var limit: Float = 0.185
+    /// How shaky the readings of this camera are. A shaky one has to show more, for longer.
+    private(set) var noise: Float = 0.01
     private let soft = OneEuro(6, 5, 5)
     private var rate: Float = 0, t = -1.0, low: Float = 1, high: Float = 0, n = 0, still: Float = 0, highAt = -9.0, learned: Float = 0, trough: Float = 1
-    func lost(_ forget: Bool) { on = false; n = 0; t = -1; soft.reset(); rate = 0; still = 0; trough = 1; if forget { high = 0 } }
+    private var apart: Float = 0, wide: Float = 0.6, held: Float = 0, last: Float = 1, older: Float = 1
+    func lost(_ forget: Bool) { on = false; n = 0; t = -1; soft.reset(); rate = 0; still = 0; trough = 1; held = 0; apart = 0; if forget { high = 0 } }
     @discardableResult
-    func step(_ raw: Float, _ now: Double, _ speed: Float, _ start: Float, _ loose: Float) -> Bool {
-        let before = gap; gap = soft.step(raw, now)
+    func step(_ reading: Float, _ now: Double, _ speed: Float, _ start: Float, _ loose: Float) -> Bool {
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2)
+        if t < 0 { last = reading; older = reading }
+        // The middle one of three readings: a fingertip put in the wrong place once changes nothing. How far single readings stick out tells how shaky the camera is.
+        let raw = max(min(reading, last), min(max(reading, last), older)); noise += (min(abs(last - raw), 0.2) - noise) * (1 - exp(-dt * 0.8)); older = last; last = reading
+        let before = gap, s = ((noise - 0.004) / 0.010).clamped(0, 1); gap = soft.step(raw * s + reading * (1 - s), now)
         if t < 0 { t = now; rate = 0 } else { t = now; rate += (1 - exp(-dt * 40)) * ((gap - before) / dt - rate) }
         trough = min(trough, gap)
         if gap > trough + 0.22 {
@@ -57,22 +64,24 @@ final class PinchSense {
             trough = gap
         }
         limit = start + learned
-        let rush = (speed / 0.8).clamped(0, 1)
+        let rush = (speed / 0.8).clamped(0, 1), shaky = ((noise - 0.006) / 0.024).clamped(0, 1)
         if on {
-            low = gap < low ? gap : low + (gap - low) * (1 - exp(-dt * 1.1))
-            let open = (0.085 + 0.125 * rush) / loose, soon = gap + rate * 0.03
-            let a = gap > low + open * 1.7
-            let b = rate > 1.2 && gap > low + open * 0.8 && soon > low + open * 1.5
-            let sure = a || b || gap > limit + 0.22 / loose
-            n = gap > low + open ? n + 1 : 0
-            if n >= 2 || (sure && gap > low + open * 0.8) { on = false; n = 0; high = gap; highAt = now; still = 0 }
+            low = gap < low ? low + (gap - low) * 0.6 : low + (gap - low) * (1 - exp(-dt * 1.1))
+            // A clear opening lets go at once. A small one has to last, and longer when the camera is shaky or the hand is moving fast.
+            let open = (0.085 + 0.125 * rush + 0.13 * shaky) / loose, clear = gap > low + open * 1.7 && (rate > 0.8 || shaky < 0.3)
+            apart = gap > low + open ? apart + dt * (clear ? 2 : 1) : max(0, apart - dt * 2)
+            if apart > 0.055 + 0.11 * shaky { on = false; n = 0; high = gap; highAt = now; still = 0; held = 0; apart = 0 }
         } else {
             if gap >= high || gap > limit + 0.25 { high = max(high, gap); highAt = now }
             let ready = high > limit * 1.3 || (high > 0 && gap < high - 0.07 && high > low + 0.05)
             n = !ready ? 0 : gap < limit ? n + 1 : max(0, n - 1)
             let calm = gap < limit + 0.020 && abs(rate) < 0.45 && high > gap + 0.22 && now - highAt < 0.7
             still = calm ? still + dt : 0
-            if n >= 2 || (n == 1 && gap < limit * 0.8) || still > 0.07 { on = true; n = 0; low = gap; still = 0 }
+            // Many cameras never show fingers quite touching. So closing to about half of the usual distance and staying there is a pinch too.
+            wide = (wide + (gap - wide) * (1 - exp(-dt * (gap > wide ? 6 : 0.25)))).clamped(0.42, 0.8)
+            let near = gap < min(0.30, wide * 0.56) && abs(rate) < 0.7 && high > gap + 0.16 && now - highAt < 1.2
+            held = near ? held + dt : max(0, held - dt * 2)
+            if n >= 2 || (n == 1 && gap < limit * 0.8) || still > 0.07 || held > 0.10 + 0.05 * shaky { on = true; n = 0; low = gap; still = 0; held = 0; apart = 0 }
         }
         return on
     }
@@ -91,6 +100,9 @@ final class HandTrack {
     private var far: [Float] = [], t = -1.0
     private var size: Float = 0, measured = 0, tag: Float = 0, proof: Float = 0, up: Float = 0
     private(set) var depth: Float = 0.45
+    /// How well the points and the hand's shape fit together, compared with what this camera usually manages. Smeared pictures fit badly.
+    private(set) var trust: Float = 1
+    private var usual: Float = 0.003, odds = [Int](repeating: 0, count: 21)
     var speed: Float { palm.speed }
     private(set) var facing: Float = 0
     private(set) var straight: Float = 0
@@ -121,6 +133,8 @@ final class HandTrack {
         for i in 0..<21 { let u = x[i] - mx, v = y[i] - my; a -= u * (bx[i] - cx) + v * (by[i] - cy); b += u * u + v * v }
         far.append((a / b).clamped(0.13, 0.95)); if far.count > 5 { far.removeFirst() }      // the middle one of the last five: a single wrong distance never shows
         depth = near.step(far.sorted()[far.count / 2], now)
+        var off: Float = 0; let dd = a / b; for i in 0..<21 { let u = (x[i] - mx) * dd + bx[i] - cx, v = (y[i] - my) * dd + by[i] - cy; off += u * u + v * v }; off = sqrt(off / 21)
+        usual += (off - usual) * (off < usual ? 0.10 : 0.02); trust = (2 - off / max(usual, 0.0012)).clamped(0.25, 1)
         let p = (0..<21).map { i -> V3 in let z = max(depth - m[i].z * HandTrack.deepPart, 0.1); return head.rot(cam + V3(x[i] * z, y[i] * z, -z)) }
         let c = HandTrack.centre(p)
         if t >= 0 {
@@ -128,8 +142,9 @@ final class HandTrack {
             if jump > 0.17 + palm.speed * 0.08 { odd += 1; if odd < 3 { return } }
             if odd >= 3 { palm.reset(); for i in 0..<21 { parts[i].reset() } }
         }
-        odd = 0; palm.add(c, now)
-        for i in 0..<21 { parts[i].add(p[i] - c, now) }
+        odd = 0; palm.add(c, now, trust)
+        // a single point that leaps away while the hand does not is ignored once
+        for i in 0..<21 { let q = p[i] - c; if t >= 0 && odds[i] == 0 && simd_length(parts[i].ahead(now) - q) > 0.020 { odds[i] = 1; continue }; odds[i] = 0; parts[i].add(q, now, trust) }
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2); t = now
         judge(x, y, m, ray, now, dt, start, loose, label, tips)
     }

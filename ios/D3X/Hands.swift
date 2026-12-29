@@ -49,6 +49,8 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         }
         if let f = best, (try? dev.lockForConfiguration()) != nil {
             dev.activeFormat = f; let t = CMTime(value: 1, timescale: CMTimeScale(fps(f))); dev.activeVideoMinFrameDuration = t; dev.activeVideoMaxFrameDuration = t
+            // short exposures: indoors cameras like to keep the shutter open for long, and a moving hand becomes a smear
+            if Cfg.it.sharp { let least = f.minExposureDuration, most = f.maxExposureDuration, want = CMTime(value: 1, timescale: 120); dev.activeMaxExposureDuration = CMTimeMaximum(least, CMTimeMinimum(most, want)) }
             if dev.isGeometricDistortionCorrectionSupported { dev.isGeometricDistortionCorrectionEnabled = true }
             // hands are at arm's length, so do not let the focus hunt far away
             if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .near }; if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }

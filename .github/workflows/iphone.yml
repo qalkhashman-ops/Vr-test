@@ -15,7 +15,7 @@ jobs:
       - name: publish
         if: contains(github.event.head_commit.message, '[release]')
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "iphone-$GITHUB_RUN_NUMBER" /tmp/D3X.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "D3X for iPhone $GITHUB_RUN_NUMBER" --notes "Unsigned. Install D3X.ipa with your IPA installer (it signs it with your Apple ID). Needs iOS 15 or later." || gh release view "iphone-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY"
+        run: cp /tmp/D3X.ipa "/tmp/D3X-iphone-$GITHUB_RUN_NUMBER.ipa"; gh release create "iphone-$GITHUB_RUN_NUMBER" "/tmp/D3X-iphone-$GITHUB_RUN_NUMBER.ipa" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "D3X for iPhone $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with your IPA installer (it signs it with your Apple ID). Needs iOS 15 or later." || gh release view "iphone-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY"
       - run: bash ios/shots.sh
         if: contains(github.event.head_commit.message, '[shots]')
       - name: put the pictures on a temporary branch
