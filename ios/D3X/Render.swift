@@ -35,7 +35,7 @@ final class Render {
     private var view: [[Float]] = [[0, 0, 1, 1], [0, 0, 1, 1]]
     private var shown = -1, before = -1, fadeFrom = 0.0, day: Float = -1; private let start = CACurrentMediaTime()
     private let straight: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], flipped: [Float] = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1]
-    private(set) var fps = 0; private var fpsT = 0.0, fpsN = 0, slow = 0
+    private(set) var fps = 0; private var fpsT = 0.0, fpsN = 0, slow = 0, frames = 0
 
     init?(_ v: GLView) {
         guard let c = EAGLContext(api: .openGLES3) else { return nil }
@@ -71,7 +71,7 @@ final class Render {
     }
 
     func draw(_ vr: VRController, _ now: Double) {
-        EAGLContext.setCurrent(ctx); if fb == 0 { return }
+        EAGLContext.setCurrent(ctx); if fb == 0 { return }; let early = Demo.on && frames < 3; frames += 1; func mark(_ s: String) { if early { glFinish(); Demo.say(s) } }; mark("frame starts \(w)x\(h)")
         fpsN += 1; if now - fpsT > 1 { fps = fpsN; fpsN = 0; fpsT = now; slow = fps > 5 && fps < 50 && !Demo.on ? slow + 1 : 0; if slow >= 3 && envN > 600 { envN = max(500, envN - 200); slow = 0; rooms() } }
         let cfg = Cfg.it, head = vr.headSoon, list = vr.panels
         for p in list where !p.dead { p.upload(now) }
@@ -99,7 +99,7 @@ final class Render {
             glBindTexture(GLenum(GL_TEXTURE_2D), camTex)
             if fade < 1 { env.i("uEnv", before); env.f("uFade", 1); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3); glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA)) }
             env.i("uEnv", shown); env.f("uFade", fade); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
-            glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glGenerateMipmap(GLenum(GL_TEXTURE_2D))
+            mark("room drawn"); glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glGenerateMipmap(GLenum(GL_TEXTURE_2D))
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), eyeFbo[eye]); glViewport(0, 0, GLsizei(SW), GLsizei(SH)); glDisable(GLenum(GL_BLEND)); copy.use(); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
 
             glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_ONE), GLenum(GL_ONE_MINUS_SRC_ALPHA))
@@ -120,9 +120,9 @@ final class Render {
                 }
             }
             glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA))
-            common(hand, head, e, vw, straight); hand.f2("uGrow", 1, 1); hand.i("uStyle", cfg.hand)
+            mark("windows drawn"); common(hand, head, e, vw, straight); hand.f2("uGrow", 1, 1); hand.i("uStyle", cfg.hand)
             for p in poses { if let p = p { drawHand(p, head) } }
-            common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
+            mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
                 let d = p.cursorDist, at = p.dir * d, size = d * (0.0155 - 0.0075 * p.grip)

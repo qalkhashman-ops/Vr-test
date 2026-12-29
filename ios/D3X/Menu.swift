@@ -4,7 +4,7 @@ import WebKit
 @main final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds); let r = Home(rootView: MenuView()); r.rootView.home = r; window!.rootViewController = r; window!.makeKeyAndVisible()
+        Demo.say("launched"); window = UIWindow(frame: UIScreen.main.bounds); let r = Home(rootView: MenuView()); r.rootView.home = r; window!.rootViewController = r; window!.makeKeyAndVisible()
         if Demo.on && Demo.name != "menu" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r.start() } }
         return true
     }
@@ -73,8 +73,10 @@ enum Demo {
     static let name = ProcessInfo.processInfo.environment["D3X_DEMO"] ?? ""
     static var on: Bool { !name.isEmpty }
     private static var t0 = 0.0, did = 0, count = 0
+    static let born = CACurrentMediaTime()
+    static func say(_ s: String) { if on { fputs(String(format: "D3X %.1f %@\n", CACurrentMediaTime() - born, s), stderr) } }
     static func log(_ s: String, _ every: Int = 1) { count += 1; if count == 1 || count % every == 0 { fputs("D3X \(s)\n", stderr) } }
-    static func begin(_ vr: VRController) { t0 = CACurrentMediaTime() }
+    static func begin(_ vr: VRController) { t0 = CACurrentMediaTime(); if on { Cfg.it.env = name == "keys" || name == "settings" ? 4 : 2; say("VR loaded") } }
     static func step(_ vr: VRController, _ now: Double) {
         if !on { return }
         let t = now - t0

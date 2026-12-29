@@ -35,18 +35,18 @@ final class VRController: UIViewController {
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
     override func viewDidLoad() {
-        super.viewDidLoad(); view.backgroundColor = .black
+        super.viewDidLoad(); view.backgroundColor = .black; Demo.say("VR opening")
         webHost.isUserInteractionEnabled = false; view.addSubview(webHost); view.addSubview(glView)
-        render = Render(glView); apps = Apps(self); apps.start()
+        render = Render(glView); Demo.say("graphics ready \(render != nil)"); apps = Apps(self); apps.start()
         hands.two = Cfg.it.twoHands; hands.failed = { [weak self] in self?.apps.say($0) }; hands.found = { [weak self] in self?.accept($0, $1, $2) }
-        AVCaptureDevice.requestAccess(for: .video) { ok in DispatchQueue.main.async { if ok { self.hands.start() } else { self.apps.say("No camera permission. Look at things and tap the screen to click.") } } }
+        if !Demo.on { AVCaptureDevice.requestAccess(for: .video) { ok in DispatchQueue.main.async { if ok { self.hands.start() } else { self.apps.say("No camera permission. Look at things and tap the screen to click.") } } } }
         if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 0.01; motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: .main) { [weak self] m, _ in if let m = m { self?.turned(m) } } }
         for n in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] { NotificationCenter.default.addObserver(self, selector: #selector(rest), name: n, object: nil) }
         NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.didBecomeActiveNotification, object: nil)
         Demo.begin(self)
     }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); webHost.frame = view.bounds; glView.frame = view.bounds; glView.contentScaleFactor = UIScreen.main.nativeScale; render?.resize() }
-    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); UIApplication.shared.isIdleTimerDisabled = true; bright = UIScreen.main.brightness; UIScreen.main.brightness = 1; wake() }
+    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); Demo.say("VR shown \(view.bounds.size)"); UIApplication.shared.isIdleTimerDisabled = true; bright = UIScreen.main.brightness; UIScreen.main.brightness = 1; wake() }
     @objc private func wake() { if link != nil || view.window == nil { return }; lastFrame = CACurrentMediaTime(); link = CADisplayLink(target: self, selector: #selector(frame)); link!.preferredFramesPerSecond = 60; link!.add(to: .main, forMode: .common) }
     @objc private func rest() { link?.invalidate(); link = nil; release(true); Cfg.it.save(); apps.remember() }
     func leave() {
