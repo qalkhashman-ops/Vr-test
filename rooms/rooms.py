@@ -252,7 +252,7 @@ def bedroom():
     fairy([(X0 + .05, Y1 - .06, 2.50), (-.75, Y1 - .06, 2.52), (.95, Y1 - .06, 2.52), (X1 - .05, Y1 - .06, 2.50), (X1 - .05, 2.3, 2.52), (X1 - .05, .7, 2.50)], 64, .30, .14)
     model('modern_ceiling_lamp_01', (.15, 2.35, H - .95), 0, height=.95); lamp((.15, 2.35, H - 1.05), 10, (1, .66, .38), .12)
     if DAY: sky('snowy_park_01', .82, -90); area((X0 - .3, 1.8, 1.6), (1, 1.6, .6), 2.4, 1.6, 200, (1, .93, .82), 'sky')
-    else: sky('qwantani_night', 1.6, 150, (.62, .74, 1.0), level=.055); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
+    else: sky('qwantani_night', 1.6, 300, (.66, .78, 1.0), level=.018); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
 def SIZE(i, width):
     pts = np.array([m @ Vector(c) for d, m, _ in LIB[i] for c in _corners(d)]); lo, hi = pts.min(0), pts.max(0); return (hi - lo)[2] * width / (hi - lo)[0]
 
