@@ -5,13 +5,13 @@ permissions: { contents: write }
 jobs:
   try:
     if: contains(github.event.head_commit.message, '[try')
-    strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin day', 'storm night', 'cabin night'] } }
+    strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin day'] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - run: |
           sudo snap install blender --channel=4.2lts/stable --classic; set -o pipefail
-          blender -b -P rooms/rooms.py -- ${{ matrix.what }} mono 2048 40 /tmp/out 2>&1 | grep -E "^R:|Error|Traceback|line |rror:" 
+          blender -b -P rooms/rooms.py -- ${{ matrix.what }} mono 1024 32 /tmp/out 2>&1 | grep -E "^R:|Error|Traceback|line |rror:" 
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.what }}", path: /tmp/out }
@@ -26,3 +26,27 @@ jobs:
         run: |
           mkdir -p /tmp/out && cd /tmp/out && rm -f *.exr; true
            git init -q -b iphone-shots && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm try && git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" iphone-shots
+
+  # the real pictures: big, both eyes, kept in rooms/out for the two apps
+  final:
+    if: contains(github.event.head_commit.message, '[final')
+    strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin night', 'cabin day', 'storm night'], side: [left, right] } }
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo snap install blender --channel=4.2lts/stable --classic; set -o pipefail
+          blender -b -P rooms/rooms.py -- ${{ matrix.what }} ${{ matrix.side }} 4096 72 /tmp/out 2>&1 | grep -E "^R:|Error|Traceback|line |rror:"
+          ls -la /tmp/out; rm -f /tmp/out/*.exr /tmp/out/sky_*
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.what }} ${{ matrix.side }}", path: /tmp/out }
+  keep:
+    needs: final
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: rooms/out, merge-multiple: true }
+      - run: |
+          ls -la rooms/out; test $(ls rooms/out/*.jpg | wc -l) = 20
+          git add rooms/out && git -c user.name=build -c user.email=build@localhost commit -qm "Room pictures" && git pull -q --rebase && git push -q

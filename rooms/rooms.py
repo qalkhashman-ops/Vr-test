@@ -121,10 +121,13 @@ def lamp(p, watts, col=(1, .62, .32), r=.05, group='lamp'):
     l = bpy.data.lights.new('l', 'POINT'); l.energy = watts; l.color = col; l.shadow_soft_size = r; o = link(bpy.data.objects.new('l', l)); o.location = p; o.lightgroup = group; o.visible_camera = False; return o
 def area(p, look, w, h, watts, col, group):
     l = bpy.data.lights.new('a', 'AREA'); l.shape = 'RECTANGLE'; l.size = w; l.size_y = h; l.energy = watts; l.color = col; o = link(bpy.data.objects.new('a', l)); o.location = p; o.rotation_euler = (Vector(look) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); o.lightgroup = group; o.visible_camera = False; return o
-def sky(i, power, turn=0, col=(1, 1, 1), sat=1):
+def measured(im, level):
+    """The strength that makes the band around the horizon come out at this brightness."""
+    w, h = im.size; q = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(q); q = q.reshape(h, w, 4)[int(h * .47):int(h * .70), :, :3].mean(2); m = float(np.median(q)); say('sky median', round(m, 5)); return level / max(m, 1e-6)
+def sky(i, power, turn=0, col=(1, 1, 1), sat=1, level=None):
     q = files(i)['hdri']; q = (q.get('4k') or q['2k'])['hdr']; p = f'{C}/{i}.hdr'
     if not os.path.exists(p): web(q['url'], p)
-    w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; nt = w.node_tree; bg = nt.nodes['Background']; t = nt.nodes.new('ShaderNodeTexEnvironment'); t.image = bpy.data.images.load(p); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value = (0, 0, math.radians(turn)); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], t.inputs[0]); nt.links.new(tint(nt, t.outputs[0], col, sat), bg.inputs[0]); bg.inputs[1].default_value = power; w.lightgroup = 'sky'
+    w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; nt = w.node_tree; bg = nt.nodes['Background']; t = nt.nodes.new('ShaderNodeTexEnvironment'); t.image = bpy.data.images.load(p); power = power if level is None else measured(t.image, level); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value = (0, 0, math.radians(turn)); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], t.inputs[0]); nt.links.new(tint(nt, t.outputs[0], col, sat), bg.inputs[0]); bg.inputs[1].default_value = power; w.lightgroup = 'sky'
 WARM = (1, .64, .35)
 def table_lamp(at, watts=9, h=.46, shade=(.16, .11, .19)):
     x, y, z = at; b = plain('lampfoot', (.30, .16, .09), .35, coat=.3); ball((x, y, z + .10), .085, b, (1, 1, 1.15)); tube((x, y, z), (x, y, z + .02), .07, b); tube((x, y, z + .18), (x, y, z + h - shade[2]), .01, plain('brass', (.7, .45, .18), .3, 1))
@@ -248,8 +251,8 @@ def bedroom():
     model('fancy_picture_frame_01', (X1 - .03, 2.95, 1.45), -90, size=.72); model('Ukulele_01', (1.32, Y1 - .16, 0), 8, height=.62, tilt=(-9, 0))
     fairy([(X0 + .05, Y1 - .06, 2.50), (-.75, Y1 - .06, 2.52), (.95, Y1 - .06, 2.52), (X1 - .05, Y1 - .06, 2.50), (X1 - .05, 2.3, 2.52), (X1 - .05, .7, 2.50)], 64, .30, .14)
     model('modern_ceiling_lamp_01', (.15, 2.35, H - .95), 0, height=.95); lamp((.15, 2.35, H - 1.05), 10, (1, .66, .38), .12)
-    if DAY: sky('snowy_park_01', 1.2, -90); area((X0 - .3, 1.8, 1.6), (1, 1.6, .6), 2.4, 1.6, 95, (1, .93, .82), 'sky')
-    else: sky('qwantani_night', 1.6, 150, (.62, .74, 1.0)); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
+    if DAY: sky('snowy_park_01', .82, -90); area((X0 - .3, 1.8, 1.6), (1, 1.6, .6), 2.4, 1.6, 200, (1, .93, .82), 'sky')
+    else: sky('qwantani_night', 1.6, 150, (.62, .74, 1.0), level=.055); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
 def SIZE(i, width):
     pts = np.array([m @ Vector(c) for d, m, _ in LIB[i] for c in _corners(d)]); lo, hi = pts.min(0), pts.max(0); return (hi - lo)[2] * width / (hi - lo)[0]
 
@@ -340,7 +343,7 @@ def cabin():
     for x, y, h in ((-1.35, 1.35, .36), (1.45, 1.35, .36), (-1.75, 3.2, .32), (1.75, 3.2, .32)): model('Lantern_01', (x, y, 1.98 - (.12 if y < 2 else 0)), random.uniform(0, 360), height=h); tube((x, y, 2.0 + h - .1), (x, y, H + (1.0 if y > 2 else 0)), .004, plain('iron', (.03, .03, .03), .5, 1), n=6); lamp((x, y, 1.98 + h * .42 - (.12 if y < 2 else 0)), 15, WARM, .025)
     for s in (-1, 1): fairy([(s * (X - .14), -1.2, 2.26), (s * (X - .14), .9, 2.28), (s * (X - .14), 2.9, 2.28), (s * (X - .14), Y1 - .15, 2.26)], 46, .40, .10)
     table = model('round_wooden_table_01', (1.72, 1.62, 0), 0, height=.52); table_lamp((1.72, 1.62, .52), 15, .42) 
-    if DAY: sky('misty_pines', 1.5, 40); area((-X - .3, 1.9, 1.7), (0, 2, .6), 2.6, 1.4, 120, (.92, .96, 1), 'sky'); [area((s * 2.1, Y1 + .3, 1.6), (0, 1, .6), 1.4, 1.2, 45, (.92, .96, 1), 'sky') for s in (-1, 1)]
+    if DAY: sky('misty_pines', 1.0, 40); area((-X - .3, 1.9, 1.7), (0, 2, .6), 2.6, 1.4, 300, (.92, .96, 1), 'sky'); [area((s * 2.1, Y1 + .3, 1.6), (0, 1, .6), 1.4, 1.2, 110, (.92, .96, 1), 'sky') for s in (-1, 1)]
     else: sky('misty_pines', .16, 40, (.42, .60, 1.0), .7); area((-X - .3, 1.9, 1.7), (0, 2, .6), 2.6, 1.4, 10, (.42, .60, 1), 'sky'); [area((s * 2.1, Y1 + .3, 1.6), (0, 1, .6), 1.4, 1.2, 4, (.42, .6, 1), 'sky') for s in (-1, 1)]
 
 # ==================== picture ====================
@@ -367,7 +370,7 @@ def load(n):
 L = {g: load(g) for g in GROUPS}; envp = load('env'); al = load('alpha')[..., :1]
 back = envp * (1 - al); base = L['sky'] + L['lamp'] + L['fire'] + (0 if ROOM == 'storm' else back)
 say('mean', {g: round(float(L[g].mean()), 4) for g in GROUPS}, 'all', round(float(base.mean()), 4), 'median', round(float(np.median(base.max(2))), 4))
-EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .55, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.9, ('cabin', 'day'): .75}.get((ROOM, TIME), 1)
+EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .80, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.9, ('cabin', 'day'): 1.15}.get((ROOM, TIME), 1)
 def film(c):                                                                    # soft shoulder, keeps bright lamps from clipping hard
     c = c * EXP; a, b, k, d, e = 2.51, .03, 2.43, .59, .14; c = c * .75; return np.clip((c * (a * c + b)) / (c * (k * c + d) + e), 0, 1)
 def srgb(c): return np.where(c < .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-8), 1 / 2.4) - .055)
