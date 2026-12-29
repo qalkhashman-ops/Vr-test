@@ -81,10 +81,12 @@ enum Demo {
         if !on { return }
         let t = now - t0
         if did == 0 && t > 1 { did = 1
-            switch name {
+            switch name.components(separatedBy: "-")[0] {
             case "yt": vr.apps.open("yt", "https://m.youtube.com/watch?v=aqz-KE-bpKQ")
             case "tiktok": vr.apps.tiktok()
-            case "video": vr.apps.open("v", "https://www.w3schools.com/html/html5_video.asp", true)
+            case "video", "cross":
+                let p = vr.apps.open("v", "about:blank", true)
+                p?.web?.view.loadHTMLString("<title>clip</title><body style='margin:0;background:#224'><video id=v autoplay muted loop playsinline style='width:560px;height:315px;margin:40px' src='https://www.w3schools.com/html/mov_bbb.mp4'></video><b style='position:absolute;left:60px;top:300px;color:#fff;font:30px sans-serif'>text on top</b>", baseURL: URL(string: name == "video" ? "https://www.w3schools.com/" : "https://example.com/"))
             case "keys": vr.apps.open("web1", "https://duckduckgo.com"); vr.apps.showKeys()
             case "wheel": vr.apps.launcher(); vr.apps.wheel.place(0, 0, 0.95); vr.apps.openWheel()
             default: vr.apps.settings() } }

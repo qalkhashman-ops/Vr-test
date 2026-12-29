@@ -24,7 +24,8 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     init(_ panel: Panel, _ area: CGRect, _ address: String, desktop: Bool, host: UIView) {
         self.panel = panel; self.area = area; self.desktop = desktop
-        view = WKWebView(frame: CGRect(x: 0, y: 0, width: area.width / 1.5, height: area.height / 1.5), configuration: Web.config(desktop))
+        let c = Web.config(desktop); c.userContentController.addUserScript(WKUserScript(source: Web.quiet, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        view = WKWebView(frame: CGRect(x: 0, y: 0, width: area.width / 1.5, height: area.height / 1.5), configuration: c)
         super.init()
         view.navigationDelegate = self; view.uiDelegate = self; view.scrollView.contentInsetAdjustmentBehavior = .never; view.isUserInteractionEnabled = false
         view.overrideUserInterfaceStyle = Cfg.it.light ? .light : .dark
@@ -110,6 +111,13 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
         view.evaluateJavaScript(j, completionHandler: nil)
     }
 
+    /// Keeps the iPhone's own keyboard away: typing happens on the VR keyboard.
+    private static let quiet = """
+    (()=>{const n=e=>{try{if(e&&e.setAttribute&&(e.isContentEditable||/^(INPUT|TEXTAREA)$/.test(e.tagName))&&e.getAttribute('inputmode')!='none')e.setAttribute('inputmode','none')}catch(_){}};
+    const f=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(o){n(this);return f.call(this,o)};
+    document.addEventListener('focusin',e=>n(e.composedPath()[0]),true);
+    new MutationObserver(l=>{for(const m of l)for(const a of m.addedNodes){if(a.nodeType==1){n(a);if(a.querySelectorAll)a.querySelectorAll('input,textarea,[contenteditable]').forEach(n)}}}).observe(document,{childList:true,subtree:true})})()
+    """
     private static let pull = """
     (()=>{let b=null,m=0,q=null;for(const v of document.querySelectorAll('video')){const r=v.getBoundingClientRect(),s=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left))*Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));if(s>m&&v.readyState>=2&&v.videoWidth){m=s;b=v;q=r}}
     if(!b||m<4000)return null;const c=window.__d3x||(window.__d3x=document.createElement('canvas')),k=Math.min(1,720/Math.max(b.videoWidth,b.videoHeight));c.width=b.videoWidth*k|0;c.height=b.videoHeight*k|0;
