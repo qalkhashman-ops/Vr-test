@@ -5,12 +5,14 @@ import simd
 struct Follow {
     let calm: Float, quick: Float, gain: Float
     private var x = V3(0, 0, 0), v = V3(0, 0, 0), a = V3(0, 0, 0), t = -1.0
+    private var fix = V3(0, 0, 0), fixAt = -1.0, seenAt = -1.0       // what is still left of the last correction, and when the place was last asked for
     private(set) var speed: Float = 0
     init(_ calm: Float, _ quick: Float, _ gain: Float) { self.calm = calm; self.quick = quick; self.gain = gain }
-    mutating func reset() { t = -1 }
+    mutating func reset() { t = -1; seenAt = -1; fixAt = -1; fix = .zero }
     private func mix(_ cut: Float, _ dt: Float) -> Float { 1 / (1 + 1 / (6.2832 * cut * dt)) }
     mutating func add(_ z: V3, _ now: Double) {
-        if t < 0 { x = z; v = .zero; a = .zero; t = now; speed = 0; return }
+        if t < 0 { x = z; v = .zero; a = .zero; fix = .zero; t = now; speed = 0; return }
+        let shown = seenAt > 0 ? at(seenAt) : nil
         let dt = Float(now - t).clamped(0.004, 0.2); t = now
         let e = z - (x + v * dt)
         let miss = simd_length(e) / dt
@@ -22,8 +24,12 @@ struct Follow {
         v += dv
         a += (dv / dt - a) * c
         speed = simd_length(v)
+        // A new picture never moves the hand in one step: whatever it changes is blended in over the next few frames.
+        if let s = shown { fix = s - ahead(seenAt); fixAt = seenAt }
     }
-    func at(_ now: Double) -> V3 {
+    mutating func at(_ now: Double) -> V3 { if now > seenAt { seenAt = now }; let q = ahead(now); return fixAt > 0 ? q + fix * exp(-Float(max(now - fixAt, 0)) * 32) : q }
+    /// The place without blending, for judging a new picture.
+    func ahead(_ now: Double) -> V3 {
         let h = Float(now - t).clamped(0, 0.15)
         let w = speed * speed / (speed * speed + 0.0144)
         let go = v * (h * gain)
@@ -77,8 +83,8 @@ final class HandTrack {
     /// Above 0: the model names real hands. Below 0: it names them as in a mirror. Learned from pinches.
     static var names: Float = 0.4
     static let deepPart: Float = 0.4, ahead: Float = 0.035
-    private var palm = Follow(1.5, 40, 0.40)
-    private var parts = [Follow](repeating: Follow(3, 50, 0.35), count: 21)
+    private var palm = Follow(1.5, 45, 0.25)
+    private var parts = [Follow](repeating: Follow(3, 40, 0.20), count: 21)
     private let near = OneEuro(1, 2.5)
     private var odd = 0
     let pinch = PinchSense()
@@ -121,7 +127,7 @@ final class HandTrack {
         let p = (0..<21).map { i -> V3 in let z = max(depth - m[i].z * HandTrack.deepPart, 0.1); return head.rot(cam + V3(x[i] * z, y[i] * z, -z)) }
         let c = HandTrack.centre(p)
         if t >= 0 {
-            let jump = simd_length(palm.at(now) - c)
+            let jump = simd_length(palm.ahead(now) - c)
             if jump > 0.17 + palm.speed * 0.08 { odd += 1; if odd < 3 { return } }
             if odd >= 3 { palm.reset(); for i in 0..<21 { parts[i].reset() } }
         }
@@ -165,7 +171,7 @@ final class HandTrack {
         pointing = !pinch.on && (pointing ? reach[0] > 1.40 && rest < 1.36 && pinch.gap > 0.42 : reach[0] > 1.55 && rest < 1.20 && pinch.gap > 0.55)
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
-    func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.map { c + $0.at(now) } }
+    func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.indices.map { c + parts[$0].at(now) } }
     /// Direction from between the eyes to the cursor point.
     func aim(_ now: Double) -> V3? { if t < 0 { return nil }; return Geo.norm(palm.at(now) + held) }
     /// Direction to the tip of the pointer finger, a touch ahead of it.

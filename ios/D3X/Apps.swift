@@ -38,9 +38,12 @@ final class Apps {
     private func button(_ r: CGRect, _ t: String, _ on: Bool = false, _ a: @escaping () -> Void) -> Item { Item(rect: r, text: t, size: 24, bg: on ? Ink.pick : Ink.raise, tap: a) }
 
     func launcher() {
-        let a: [(String, String, () -> Void)] = [(Ico.play, "YouTube", { [unowned self] in youtube() }), (Ico.clip, "TikTok", { [unowned self] in tiktok() }), (Ico.chat, "Discord", { [unowned self] in discord() }), (Ico.talk, "WhatsApp", { [unowned self] in whatsapp() }), (Ico.web, "Browser", { [unowned self] in browser() }), (Ico.find, "Google", { [unowned self] in open("google", "https://www.google.com") }), (Ico.hill, "Rooms", { [unowned self] in rooms() }), (Ico.set, "Settings", { [unowned self] in settings() })]
-        _ = window("launcher", "Apps", 1000, 540, 1.35) { [unowned self] _ in a.enumerated().map { i, x in Item(rect: R(30 + 235 * CGFloat(i % 4), 80 + 220 * CGFloat(i / 4), 235, 205), text: x.1, icon: x.0, tap: x.2) } }
+        let mine = Pins.all(); var a: [(String, String, () -> Void)] = [(Ico.play, "YouTube", { [unowned self] in youtube() }), (Ico.clip, "TikTok", { [unowned self] in tiktok() }), (Ico.chat, "Discord", { [unowned self] in discord() }), (Ico.talk, "WhatsApp", { [unowned self] in whatsapp() }), (Ico.web, "Browser", { [unowned self] in browser() }), (Ico.find, "Google", { [unowned self] in open("google", "https://www.google.com") }), (Ico.hill, "Rooms", { [unowned self] in rooms() }), (Ico.set, "Settings", { [unowned self] in settings() })]
+        for q in mine { a.append((Ico.star, short(q.name), { [unowned self] in pinned(q) })) }; let every = a
+        _ = window("launcher", "Apps", 1000, mine.isEmpty ? 540 : 760, 1.35) { [unowned self] _ in every.enumerated().map { i, x in Item(rect: R(30 + 235 * CGFloat(i % 4), 80 + 220 * CGFloat(i / 4), 235, 205), text: x.1, icon: x.0, tap: x.2) } }
     }
+    private func pinned(_ q: Pins.Pin) { open("pin-\(q.name)", q.url, q.desktop) }
+    private func short(_ s: String) -> String { s.count > 15 ? String(s.prefix(14)) + "\u{2026}" : s }
     func youtube() { open("yt", "https://m.youtube.com") }
     func tiktok() { open("tiktok", "https://www.tiktok.com/foryou", true) }
     func discord() { open("discord", "https://discord.com/app", true) }
@@ -53,8 +56,9 @@ final class Apps {
         guard let p = window(id, "Loading", 1280, 800, 1.9, { [unowned self] p in
             guard let w = p.web else { return [] }
             var i = [button(R(18, 68, 58, 52), "\u{2039}") { w.view.goBack() }, button(R(84, 68, 58, 52), "\u{203A}") { w.view.goForward() }, button(R(150, 68, 58, 52), "\u{21BB}") { w.view.reload() }]
-            i.append(Item(rect: R(216, 68, 746, 52), text: address.map { $0 + "|" } ?? w.url, size: 24, bg: Ink.raise, left: true, tap: { [unowned self, unowned p] in address = ""; p.refresh(); p.typing = { s in
+            i.append(Item(rect: R(216, 68, 640, 52), text: address.map { $0 + "|" } ?? w.url, size: 24, bg: Ink.raise, left: true, tap: { [unowned self, unowned p] in address = ""; p.refresh(); p.typing = { s in
                 if s == "\u{8}" { address = String((address ?? "").dropLast()) } else if s == "\n" { let q = address ?? ""; address = nil; p.typing = { w.type($0) }; hideKeys(); w.open(q) } else { address = (address ?? "") + s }; p.refresh() }; showKeys() }))
+            i.append(button(R(864, 68, 98, 52), Pins.has(w.url) ? "Unpin" : "Pin") { [unowned self, unowned p] in say(Pins.flip(w.url, w.desktop)); p.refresh(); if let l = vr.panels.first(where: { $0.id == "launcher" && !$0.closing }) { vr.close(l) } })
             i.append(button(R(970, 68, 130, 52), w.desktop ? "Desktop" : "Mobile") { w.flip() }); i.append(button(R(1108, 68, 88, 52), "Keys", keys.visible) { [unowned self] in keys.visible ? hideKeys() : showKeys() }); i.append(button(R(1204, 68, 58, 52), "+") { [unowned self] in tabs += 1; open("web\(tabs)", "https://duckduckgo.com") })
             return i
         }) else { return nil }
@@ -91,7 +95,7 @@ final class Apps {
         let k = w / CGFloat(all.count); return [Item(rect: R(x, y, w, 32), text: name, left: true)] + all.enumerated().map { n, t in var b = button(R(x + k * CGFloat(n), y + 36, k - 8, 52), t, n == now) { [unowned self, unowned p] in set(n); cfg.save(); p.refresh() }; b.size = all.count > 4 ? 19 : 22; return b }
     }
     func settings() {
-        let p = window("settings", "Settings", 1200, 1060, 1.6) { [unowned self] p in
+        let p = window("settings", "Settings", 1200, 1160, 1.6) { [unowned self] p in
             let a: CGFloat = 30, b: CGFloat = 620, w: CGFloat = 550; var i = [Item]()
             i += choose(a, 78, w, "Hand style", Cfg.hands, cfg.hand, p) { [unowned self] in cfg.hand = $0 }
             i += choose(a, 180, w, "View", ["Stereo", "Mono", "Passthrough"], cfg.mode, p) { [unowned self] in cfg.mode = $0 }
@@ -101,6 +105,7 @@ final class Apps {
             i += choose(a, 588, w, "Hands to track (from next start)", ["One (faster)", "Two"], cfg.twoHands ? 1 : 0, p) { [unowned self] in cfg.twoHands = $0 == 1 }
             i += choose(b, 726, w, "Press buttons with your pointer finger", ["Off", "On"], cfg.poke ? 1 : 0, p) { [unowned self] in cfg.poke = $0 == 1 }
             i += choose(a, 798, w, "Room sounds (rain, thunder)", ["Off", "On"], cfg.sounds ? 1 : 0, p) { [unowned self] in cfg.sounds = $0 == 1 }
+            i += choose(a, 900, w, "Cursor follows your hand", Cfg.glides, cfg.glide, p) { [unowned self] in cfg.glide = $0 }
             i += choose(b, 828, w, "Camera for hands", ["Main", "Ultra-wide"], cfg.wide ? 1 : 0, p) { [unowned self] in cfg.wide = $0 == 1; vr.hands.relens() }
             i += slider(R(b, 78, w, 88), "Eye distance", 50, 74, cfg.ipd, String(format: "%.1f mm", cfg.ipd)) { [unowned self] in cfg.ipd = $0 }
             i += slider(R(b, 172, w, 88), "View size", 30, 60, cfg.lens, String(format: "%.0f", cfg.lens)) { [unowned self] in cfg.lens = $0 }
@@ -110,7 +115,7 @@ final class Apps {
             i += slider(R(b, 548, w, 88), "Looking time", 0.6, 4, cfg.lookWait, String(format: "%.1f s", cfg.lookWait)) { [unowned self] in cfg.lookWait = $0 }
             i += [button(R(a, 704, 265, 60), "Train my hand", true) { [unowned self] in train() }, button(R(a + 283, 704, 265, 60), "Reset lens") { [unowned self] in cfg.standardLens() }, button(R(b, 642, 265, 60), "Recentre") { [unowned self] in vr.recenter() }, button(R(b + 283, 642, 265, 60), "Main menu") { [unowned self] in vr.leave() }]
             let h = vr.hands, n = vr.pointers.first { !$0.gaze && $0.active }, w8 = vr.panels.last { $0.web != nil }?.web
-            i.append(Item(rect: R(120, 936, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
+            i.append(Item(rect: R(120, 1036, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
         p?.redrawEvery = 0.5
     }
     /// Open hand, then three pinches. Pinches do not click while this runs.
@@ -180,7 +185,7 @@ final class Apps {
     private func ringMain() {
         let f = DateFormatter(); f.timeStyle = .short
         func go(_ a: @escaping () -> Void) -> () -> Void { { [unowned self] in closeWheel(); a() } }
-        fill(f.string(from: Date()), nil, [(Ico.play, "YouTube", go { [unowned self] in youtube() }), (Ico.clip, "TikTok", go { [unowned self] in tiktok() }), (Ico.chat, "Discord", go { [unowned self] in discord() }), (Ico.talk, "WhatsApp", go { [unowned self] in whatsapp() }), (Ico.hill, "Room", { [unowned self] in ringRooms() }), (Ico.door, "Main menu", go { [unowned self] in vr.leave() }), (Ico.palm, "Hand", { [unowned self] in ringHands() })], -1)
+        fill(f.string(from: Date()), nil, [(Ico.play, "YouTube", go { [unowned self] in youtube() }), (Ico.clip, "TikTok", go { [unowned self] in tiktok() }), (Ico.chat, "Discord", go { [unowned self] in discord() }), (Ico.talk, "WhatsApp", go { [unowned self] in whatsapp() }), (Ico.hill, "Room", { [unowned self] in ringRooms() }), (Ico.door, "Main menu", go { [unowned self] in vr.leave() }), (Ico.palm, "Hand", { [unowned self] in ringHands() })] + Pins.all().suffix(2).map { q in (Ico.star, short(q.name), go { [unowned self] in pinned(q) }) }, -1)
     }
     private func ringRooms() { fill("Back", { [unowned self] in ringMain() }, Cfg.order.map { n in (Cfg.icons[n], Cfg.rooms[n], { [unowned self] in cfg.env = n; if cfg.mode == 2 { cfg.mode = 0 }; cfg.save(); ringRooms() }) }, Cfg.order.firstIndex(of: cfg.env) ?? -1) }
     private func ringHands() { fill("Back", { [unowned self] in ringMain() }, Cfg.hands.enumerated().map { n, t in (Ico.palm, t, { [unowned self] in cfg.hand = n; cfg.save(); ringHands() }) }, cfg.hand) }

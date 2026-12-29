@@ -133,7 +133,7 @@ final class Render {
             mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
-                let d = p.cursorDist, at = p.dir * d, size = d * (0.0155 - 0.0075 * p.grip)
+                let d = p.cursorDist, at = p.show * d, size = d * (0.0155 - 0.0075 * p.grip)
                 dot.f("uRing", 0); dot.f("uAlpha", 1); dot.f("uGrip", p.grip); dot.f("uFill", p.dwell); dot.f3("uC", at); dot.f3("uR", r * size); dot.f3("uU", up * size); quad()
                 let rip = Float((now - p.clickAt) / 0.28)
                 if rip >= 0 && rip <= 1 { let z = d * (0.010 + 0.026 * rip); dot.f("uRing", 1); dot.f("uAlpha", (1 - rip) * 0.8); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }

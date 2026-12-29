@@ -11,7 +11,7 @@ final class Pointer {
     let gaze: Bool, track = HandTrack()
     var dir = V3(0, 0, -1), seen = -9.0, pinch = false, fresh = true, active = false, down = false, cursorDist: Float = 1.9, dwell: Float = 0
     var menu = false, palmFor: Float = 0, sweeping = false, hush = false, born = 0, bornAt = -9.0, ratio: Float = 1, grip: Float = 0, clickAt = -9.0
-    let aimer = Aimer(); var pointFor: Float = 0
+    let aimer = Aimer(); var pointFor: Float = 0, distAt = -9.0, show = V3(0, 0, -1)     // show: where the cursor is drawn
     let poke = Poke(); var poking = false, pokeUntil = -9.0     // pressing with the pointer finger
     var demo: [V3]?
     var edge: Float = 0                              // 0 well in view, 1 leaving the camera's view
@@ -99,15 +99,12 @@ final class VRController: UIViewController {
         for p in l { if let h = p.hit(d, margin: 0.035 * p.dist / 1.9) { return (p, h.0, h.1, h.2) } }
         return nil
     }
-    /// Magnetic aim: near a button the cursor is drawn onto it.
-    private func assist(_ d: V3) -> V3 {
-        guard let h = panelAt(d) else { return d }
-        let p = h.p, reach = CGFloat(0.040 * p.dist / (p.width / Float(p.pw))); var best = reach, bx: CGFloat = 0, by: CGFloat = 0
-        for t in p.targets { let ix = min(12, t.width / 4), iy = min(12, t.height / 4), x = h.x.clamped(t.minX + ix, t.maxX - ix), y = h.y.clamped(t.minY + iy, t.maxY - iy), far = hypot(h.x - x, h.y - y)
-            if far < best { best = far; bx = t.width < 260 ? x + (t.midX - x) * 0.35 : x; by = t.height < 260 ? y + (t.midY - y) * 0.35 : y } }
-        if best >= reach { return d }
-        let e = ((reach - best) / (reach * 0.6)).clamped(0, 1), k = e * e * (3 - 2 * e)
-        return p.dirTo(h.x + (bx - h.x) * k, h.y + (by - h.y) * k)
+    /// The cursor is never pulled anywhere. Instead a click that lands just beside a button counts for that button.
+    private func beside(_ p: Panel, _ x: CGFloat, _ y: CGFloat) -> (CGFloat, CGFloat) {
+        if let a = p.web?.area, a.contains(CGPoint(x: x, y: y)) { return (x, y) }             // inside a web page the exact spot counts
+        var best = CGFloat(0.026 * p.dist / (p.width / Float(p.pw))), r = (x, y)
+        for t in p.targets { if t.contains(CGPoint(x: x, y: y)) { return (x, y) }; let ix = min(10, t.width / 4), iy = min(10, t.height / 4), cx = x.clamped(t.minX + ix, t.maxX - ix), cy = y.clamped(t.minY + iy, t.maxY - iy), far = hypot(x - cx, y - cy); if far < best { best = far; r = (cx, cy) } }
+        return r
     }
 
     @objc private func frame() {
@@ -122,7 +119,7 @@ final class VRController: UIViewController {
             p.pointFor = p.track.pointing && p.edge < 0.5 ? p.pointFor + dt : 0
             p.poking = cfg.poke && !training && p.pointFor > 0.25 && (owner !== p || now < p.pokeUntil + 0.05)
             guard let aim = p.poking ? p.track.tip(now + lookAhead) : p.track.aim(now + lookAhead) else { continue }
-            p.dir = p.aimer.step(aim, p.pinch && !p.poking, p.poking ? 0 : p.track.closing, now, dt, (Double(hands.delay) / 1000).clamped(0.02, 0.15)) { assist($0) }
+            p.dir = p.aimer.step(aim, p.pinch && !p.poking, p.poking ? 0 : p.track.closing, now, dt, (Double(hands.delay) / 1000).clamped(0.02, 0.15), Cfg.brisk[min(max(cfg.glide, 0), 2)]); p.show = p.aimer.shown
             // The palm must be held up on purpose for most of a second. The dot fills like a clock meanwhile.
             let free = !training && owner == nil && !apps.wheelOpen
             p.palmFor = p.track.palmShown && free ? p.palmFor + dt : max(0, p.palmFor - dt * 3)
@@ -135,14 +132,14 @@ final class VRController: UIViewController {
         let typing = apps.typing && !training; gaze.dir = headSoon.rot(V3(0, 0, -1)); var look: Hit?
         let fingers = pointers.prefix(2).contains { $0.active && $0.poking && apps.isKeys(panelAt($0.dir)?.p) }
         if typing && owner == nil && !fingers, let h = panelAt(gaze.dir), apps.isKeys(h.p) { look = h }
-        gaze.active = !anyHand || owner === gaze || typing; if owner !== gaze && look == nil { gaze.dir = assist(gaze.dir) }
+        gaze.active = !anyHand || owner === gaze || typing; gaze.show = gaze.dir
         for p in pointers.prefix(2) { p.hush = typing && p.active && !p.poking && owner !== p && apps.isKeys(panelAt(p.dir)?.p) }
         if let l = look { apps.lookKeys(dt, l.x, l.y) } else { apps.lookAway() }
         gaze.grip += ((gaze.down || look != nil ? 1 : 0) - gaze.grip) * (1 - exp(-dt * 22))
         var hp: Panel?, hs = -1
         for p in pointers where p.active && !p.idle {
             var h: Hit?; if p === owner && grab != .none { if let t = target, let q = t.hit(p.dir, clamp: true) { h = (t, q.0, q.1, q.2) } } else { h = panelAt(p.dir) }
-            p.cursorDist = h?.d ?? 1.9
+            let far = h?.d ?? 1.9; p.cursorDist = now - p.distAt > 0.2 ? far : p.cursorDist + (far - p.cursorDist) * (1 - exp(-dt * 12)); p.distAt = now       // glides between windows at different distances
             if let h = h, !(p.gaze && anyHand && look == nil) { hp = h.p; hs = h.p.slices > 1 ? Int(h.x) / (h.p.pw / h.p.slices) : -1; h.p.hotX = Float(h.x) / Float(h.p.pw); h.p.hotY = 1 - Float(h.y) / Float(h.p.ph) }
         }
         for p in panels {
@@ -179,7 +176,7 @@ final class VRController: UIViewController {
         owner = p; grab = .none; target = nil; p.clickAt = now
         if !p.gaze && !p.poking && apps.typing { let o = panelAt(p.dir)?.p; if o == nil || apps.isKeys(o) { apps.pressLooked(); return } }
         guard let h = panelAt(p.dir) else { return }
-        let t = h.p; target = t; gx = h.x; gy = h.y; slipped = false
+        let t = h.p; target = t; (gx, gy) = beside(t, h.x, h.y); slipped = false
         if t.chrome {
             apps.focus(t)
             if t.inCorner(gx, gy) { grab = .resize; return }

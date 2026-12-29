@@ -22,8 +22,8 @@ for l in lines {
 let poke = Poke(); var hits = 0; for _ in 0..<20 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let early = hits; for _ in 0..<200 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let once = hits; for i in 0..<400 { if poke.step(0.016, "k\(i / 12)", 0, 0, 0, 0.48) { hits += 1 } }
 let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; for _ in 0..<80 { far = pull.step(0.60, 0.016) }; for _ in 0..<120 { back = pull.step(0.28, 0.016) }
 // a slow pinch while the hand drifts: the cursor stays home. A quick move gets through.
-let calmHand = Aimer(); var dir = V3(0, 0, -1), home = dir; for i in 0..<240 { let t = Double(i) / 60, c = Float(max(0, t - 1) / 2).clamped(0, 1); dir = calmHand.step(Geo.dirOf(0.24 * c, -0.08 * c), t > 3, c, t, 1 / 60, 0.08) { $0 }; if i == 59 { home = dir }; if t > 3.02 { break } }
-let drift = acos(min(simd_dot(home, dir), 1)) * 57.3; let quick = Aimer(); for i in 0..<100 { let t = Double(i) / 60; dir = quick.step(Geo.dirOf(0.4 * Float((t - 1) / 0.25).clamped(0, 1), 0), false, t > 0.6 ? 0.5 : 0, t, 1 / 60, 0.08) { $0 } }
+let calmHand = Aimer(); var dir = V3(0, 0, -1), home = dir; for i in 0..<240 { let t = Double(i) / 60, c = Float(max(0, t - 1) / 2).clamped(0, 1); dir = calmHand.step(Geo.dirOf(0.24 * c, -0.08 * c), t > 3, c, t, 1 / 60, 0.08); if i == 59 { home = dir }; if t > 3.02 { break } }
+let drift = acos(min(simd_dot(home, dir), 1)) * 57.3; let quick = Aimer(); for i in 0..<100 { let t = Double(i) / 60; dir = quick.step(Geo.dirOf(0.4 * Float((t - 1) / 0.25).clamped(0, 1), 0), false, t > 0.6 ? 0.5 : 0, t, 1 / 60, 0.08) }
 print("cursor drift while pinching \(drift) degrees, quick move \(Geo.rayYaw(dir) * 57.3) of 23 degrees"); if drift > 2.5 || Geo.rayYaw(dir) < 0.25 { exit(1) }
 let storm = Storm(); var strikes = 0; for i in 0..<37500 { if storm.step(Float(i) * 0.016) { strikes += 1 } }
 print("finger press \(early) \(once) \(hits) (should be 0 1 1), push \(far) m, pull \(back) m, \(strikes) strikes in 10 minutes")
