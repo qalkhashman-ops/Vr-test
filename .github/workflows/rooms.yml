@@ -14,13 +14,13 @@ jobs:
         with: { name: scout, path: /tmp/out }
   try:
     if: contains(github.event.head_commit.message, '[try')
-    strategy: { fail-fast: false, matrix: { what: ['bedroom night', 'bedroom day', 'cabin day'] } }
+    strategy: { fail-fast: false, matrix: { what: ['forest night', 'forest day', 'beach night', 'beach day', 'ice night', 'ice day', 'lake night', 'lake day'] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - run: |
           sudo snap install blender --channel=4.2lts/stable --classic; set -o pipefail
-          blender -b -P rooms/rooms.py -- ${{ matrix.what }} mono 1024 32 /tmp/out 2>&1 | grep -E "^R:|Error|Traceback|line |rror:" 
+          blender -b -P rooms/rooms.py -- ${{ matrix.what }} mono 1536 24 /tmp/out 2>&1 | grep -E "^R:|Error|Traceback|line |rror:" 
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.what }}", path: /tmp/out }

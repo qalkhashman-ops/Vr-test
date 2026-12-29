@@ -1,11 +1,11 @@
 """Builds the D3X rooms in Blender and renders them all the way round, once for each eye.
-blender -b -P rooms.py -- <bedroom|storm|cabin> <night|day> <mono|left|right> <width> <samples> <out folder>
+blender -b -P rooms.py -- <bedroom|storm|cabin|forest|beach|ice|lake> <night|day> <mono|left|right> <width> <samples> <out folder>
 Furniture, materials and skies come from polyhaven.com (CC0). x is right, y is ahead, z is up, in metres. The viewer's eyes are at EYE."""
 import bpy, sys, os, json, math, random, urllib.request, time
 import numpy as np
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, noise
 ROOM, TIME, SIDE, W, SPP, OUT = (sys.argv[sys.argv.index('--') + 1:] + ['bedroom', 'night', 'mono', '1024', '32', '/tmp/out'])[:6]
-W, SPP, DAY = int(W), int(SPP), TIME == 'day'; EYE = {'bedroom': 1.24, 'storm': 1.24, 'cabin': 1.22}[ROOM]
+W, SPP, DAY = int(W), int(SPP), TIME == 'day'; EYE = 1.22 if ROOM == 'cabin' else 1.24; WILD = ROOM in ('forest', 'beach', 'ice', 'lake')
 os.makedirs(OUT, exist_ok=True); C = '/tmp/ph'; os.makedirs(C, exist_ok=True); random.seed(4); T0 = time.time()
 def say(*a): print('R: %5.0f' % (time.time() - T0), *a, flush=True)
 def web(u, to=None):
@@ -93,8 +93,7 @@ def tex(i, size=1.5, col=(1, 1, 1), rough=None, bump=.4, uv=False, turn=0, sat=1
 
 # ---------- furniture ----------
 LIB = {}
-def model(i, at, turn=0, size=None, height=None, pick=None, tilt=(0, 0), sit=True, grade=None, shadow=True):
-    """Puts a model with the middle of its underside at `at`. turn in degrees. size/height: scale so its width / height is this."""
+def need(i):
     if i not in LIB:
         f = files(i)['gltf']; q = (f.get('2k') if i in BIG else None) or f['1k']; q = q['gltf']; d = f'{C}/{i}'; p = f'{d}/{q["url"].split("/")[-1]}'
         if not os.path.exists(p):
@@ -104,13 +103,16 @@ def model(i, at, turn=0, size=None, height=None, pick=None, tilt=(0, 0), sit=Tru
         bpy.context.view_layer.update(); LIB[i] = [(o.data, o.matrix_world.copy(), o.name) for o in new if o.type == 'MESH']
         for o in new: bpy.data.objects.remove(o)
         say(i, [n for _, _, n in LIB[i]][:8])
+def model(i, at, turn=0, size=None, height=None, pick=None, tilt=(0, 0), sit=True, grade=None, shadow=True, quiet=False):
+    """Puts a model with the middle of its underside at `at`. turn in degrees. size/height: scale so its width / height is this."""
+    need(i)
     parts = LIB[i] if pick is None else [LIB[i][k] for k in (pick if isinstance(pick, (list, tuple)) else [pick])]
     pts = np.array([m @ Vector(c) for d, m, _ in parts for c in _corners(d)]); lo, hi = pts.min(0), pts.max(0)
     s = size / (hi - lo)[0] if size else height / (hi - lo)[2] if height else 1; mid = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2] if sit else (lo[2] + hi[2]) / 2))
     M = Matrix.Translation(at) @ Euler((math.radians(tilt[0]), math.radians(tilt[1]), math.radians(turn))).to_matrix().to_4x4() @ Matrix.Scale(s, 4) @ Matrix.Translation(-mid); out = []
     for d, m, n in parts:
         o = link(bpy.data.objects.new(n, d)); o.matrix_world = M @ m; out.append(o)
-    say('  put', i, 'size %.2f %.2f %.2f' % tuple((hi - lo) * s)); return out
+    if not quiet: say('  put', i, 'size %.2f %.2f %.2f' % tuple((hi - lo) * s)); return out
 def _corners(d):
     v = np.empty(len(d.vertices) * 3); d.vertices.foreach_get('co', v); v = v.reshape(-1, 3); lo, hi = v.min(0), v.max(0); return [(a, b, c) for a in (lo[0], hi[0]) for b in (lo[1], hi[1]) for c in (lo[2], hi[2])]
 BIG = {'fancy_picture_frame_01', 'fancy_picture_frame_02', 'hanging_picture_frame_02', 'sofa_03', 'ArmChair_01'}
@@ -346,31 +348,264 @@ def cabin():
     if DAY: sky('misty_pines', 1.0, 40); area((-X - .3, 1.9, 1.7), (0, 2, .6), 2.6, 1.4, 300, (.92, .96, 1), 'sky'); [area((s * 2.1, Y1 + .3, 1.6), (0, 1, .6), 1.4, 1.2, 110, (.92, .96, 1), 'sky') for s in (-1, 1)]
     else: sky('misty_pines', .16, 40, (.42, .60, 1.0), .7); area((-X - .3, 1.9, 1.7), (0, 2, .6), 2.6, 1.4, 10, (.42, .60, 1), 'sky'); [area((s * 2.1, Y1 + .3, 1.6), (0, 1, .6), 1.4, 1.2, 4, (.42, .6, 1), 'sky') for s in (-1, 1)]
 
+# ==================== beds out in nature ====================
+def smooth(a, b, x): t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+def fract(x, y, size, octaves=4, seed=0): return noise.fractal(Vector((x / size, y / size, seed * 7.3)), 1.0, 2.0, octaves, noise_basis='PERLIN_ORIGINAL')
+def terrain(name, high, r0, r1, rings, segs, mat, a0=0, a1=360, index=0):
+    """Ground as a round net, fine near the viewer and coarse far away. high(x, y): its height."""
+    v = []; f = []; full = a1 - a0 >= 360; q = (r1 / r0) ** (1 / rings); n = segs if full else segs + 1
+    for j in range(rings + 1):
+        rr = r0 * q ** j
+        for i in range(n): a = math.radians(a0 + (a1 - a0) * i / segs); x, y = rr * math.sin(a), rr * math.cos(a); v.append((x, y, high(x, y)))
+    for j in range(rings):
+        for i in range(segs): k = (i + 1) % n; f.append((j * n + i, j * n + k, (j + 1) * n + k, (j + 1) * n + i))
+    if full: c = len(v); v.append((0, 0, high(0, 0))); f += [(c, (i + 1) % n, i) for i in range(n)]
+    o = mesh(name, v, f, mat, True); o.pass_index = index; return o
+def scatter(i, n, place, height=None, picks=None, tilt=6, grow=(.8, 1.2)):
+    """place(k) gives (x, y, z) or None. height: metres, or None for the model's own size."""
+    need(i); done = 0; pts = range(len(LIB[i])) if picks is None else picks
+    for k in range(n * 6):
+        if done >= n: break
+        at = place(k)
+        if at is None: continue
+        h = random.uniform(*height) if height else None; pk = random.choice(list(pts))
+        model(i, at, random.uniform(0, 360), height=h, pick=pk, tilt=(random.uniform(-tilt, tilt), random.uniform(-tilt, tilt)), quiet=True); done += 1
+    say('  spread', i, done)
+def ring(r0, r1, high, a0=0, a1=360, keep=lambda x, y: False, sink=.02):
+    def f(k): a = math.radians(random.uniform(a0, a1)); rr = r0 + (r1 - r0) * random.random() ** .8; x, y = rr * math.sin(a), rr * math.cos(a); return None if keep(x, y) else (x, y, high(x, y) - sink)
+    return f
+def platform(hx, y0, y1, deck, under=.9, n=None):
+    n = n or int(hx * 2 / .19)
+    for i in range(n): x = -hx + 2 * hx * i / (n - 1); y = random.uniform(-.05, .05); box(x - hx / (n - 1) * .97, x + hx / (n - 1) * .97, y0 + y, y1 + y, -.045, 0 - random.uniform(0, .004), deck, .006)
+    for y in (y0 + .3, (y0 + y1) / 2, y1 - .3): box(-hx, hx, y - .06, y + .06, -.20, -.045, deck, .008)
+    if under:
+        for x in (-hx + .1, hx - .1):
+            for y in (y0 + .2, y1 - .2): tube((x, y, -under), (x, y, -.1), .09, deck)
+def sheer(name='sheer', col=(.95, .93, .90), see=.45):
+    if name in MAT: return MAT[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); d = nt.nodes.new('ShaderNodeBsdfDiffuse'); d.inputs[0].default_value = (*col, 1); t = nt.nodes.new('ShaderNodeBsdfTranslucent'); t.inputs[0].default_value = (*col, 1); e = nt.nodes.new('ShaderNodeBsdfTransparent'); a = nt.nodes.new('ShaderNodeMixShader'); a.inputs[0].default_value = .5; b = nt.nodes.new('ShaderNodeMixShader'); b.inputs[0].default_value = see; o = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(d.outputs[0], a.inputs[1]); nt.links.new(t.outputs[0], a.inputs[2]); nt.links.new(a.outputs[0], b.inputs[1]); nt.links.new(e.outputs[0], b.inputs[2]); nt.links.new(b.outputs[0], o.inputs[0]); MAT[name] = m; return m
+def drape(path, z0, z1, mat, deep=.05, waves=9, pinch=None):
+    """A hanging cloth along a line of (x, y) points. pinch: (height, how much is left) where it is tied together."""
+    P = [Vector((*p, 0)) for p in path]; n = 200; k = 26; v = []; f = []; ph = random.random() * 6; seg = [(b - a).length for a, b in zip(P, P[1:])]; L = sum(seg)
+    def along(t):
+        d = t * L
+        for a, b, l in zip(P, P[1:], seg):
+            if d <= l + 1e-6: return a.lerp(b, d / l), (b - a) / l
+            d -= l
+        return P[-1], (P[-1] - P[-2]) / seg[-1]
+    for j in range(k + 1):
+        z = z1 + (z0 - z1) * j / k; w = 1 if not pinch else pinch[1] + (1 - pinch[1]) * min(1, abs(z - pinch[0]) / (.75 if z > pinch[0] else .95)) ** .75
+        for i in range(n + 1):
+            t = i / n; p, d = along(t * w); q = Vector((-d.y, d.x, 0)); a = deep * (.5 + .5 * j / k) * (1 + .3 * math.sin(9 * t + ph)); p = p + q * a * math.sin(2 * math.pi * waves * t + ph + .4 * math.sin(5 * t + 2 * j / k)); v.append((p.x, p.y, z))
+    for j in range(k):
+        for i in range(n): f.append((j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i))
+    return mesh('drape', v, f, mat, True)
+def lantern(x, y, z, h=.34, watts=18, turn=None, wood=False):
+    model('wooden_lantern_01' if wood else 'Lantern_01', (x, y, z), random.uniform(0, 360) if turn is None else turn, height=h, quiet=True); lamp((x, y, z + h * .42), watts, WARM, .022)
+def hang(x, y, z, top, h=.32, watts=16):
+    lantern(x, y, z, h, watts); tube((x, y, z + h - .05), (x, y, top), .004, plain('iron', (.03, .03, .03), .5, 1), n=6)
+def beside(left='lamp', right='tea', lw=20):
+    for s in (-1, 1): model('side_table_01', (s * 1.36, -.28, 0), 90 * s, height=.56)
+    if left == 'lamp': table_lamp((-1.36, -.28, .56), lw)
+    model('vintage_oil_lamp', (1.40, -.30, .56), 0, height=.42); lamp((1.40, -.30, .80), lw * .6, WARM, .03); model('tea_set_01', (1.26, -.02, .56), 30, size=.28)
+def leafmat(name, col, rough=.38):
+    if name in MAT: return MAT[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; g = nt.nodes.new('ShaderNodeObjectInfo'); h = nt.nodes.new('ShaderNodeHueSaturation'); h.inputs['Color'].default_value = (*col, 1); k = nt.nodes.new('ShaderNodeMapRange'); k.inputs[3].default_value = .7; k.inputs[4].default_value = 1.35; nt.links.new(g.outputs['Random'], k.inputs[0]); nt.links.new(k.outputs[0], h.inputs['Value']); nt.links.new(h.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = rough; b.inputs['Coat Weight'].default_value = .3
+    t = nt.nodes.new('ShaderNodeBsdfTranslucent'); nt.links.new(h.outputs[0], t.inputs[0]); x = nt.nodes.new('ShaderNodeMixShader'); x.inputs[0].default_value = .35; o = nt.nodes['Material Output']; nt.links.new(b.outputs[0], x.inputs[1]); nt.links.new(t.outputs[0], x.inputs[2]); nt.links.new(x.outputs[0], o.inputs[0]); MAT[name] = m; return m
+def sweep(path, radii, mat, n=18):
+    v = []; f = []; uvs = []; run = 0
+    for k, (p, rr) in enumerate(zip(path, radii)):
+        d = (path[min(k + 1, len(path) - 1)] - path[max(k - 1, 0)]).normalized(); a = d.orthogonal().normalized() if k == 0 else (a - d * a.dot(d)).normalized(); b = d.cross(a); run += (p - path[k - 1]).length if k else 0
+        for i in range(n + 1): t = 2 * math.pi * i / n; v.append(tuple(p + (a * math.cos(t) + b * math.sin(t)) * rr)); uvs.append((i / n * .8, run))
+    for k in range(len(path) - 1):
+        for i in range(n): f.append((k * (n + 1) + i, k * (n + 1) + i + 1, (k + 1) * (n + 1) + i + 1, (k + 1) * (n + 1) + i))
+    o = mesh('sweep', v, f, mat, True); u = o.data.uv_layers.new()
+    for l in o.data.loops: u.data[l.index].uv = uvs[l.vertex_index]
+    return o
+FROND = []
+def frond():
+    """One palm leaf: a bending spine with many narrow leaflets."""
+    if len(FROND) < 5:
+        L = random.uniform(2.5, 3.2); bend = random.uniform(.9, 1.5); N = 58; v = []; f = []; spine = []
+        for k in range(N + 1): t = k / N; a = .15 - bend * t ** 1.5; spine.append((L * t, a))
+        P = [Vector((0, 0, 0))]
+        for k in range(N): P.append(P[-1] + Vector((math.cos(spine[k][1]), 0, math.sin(spine[k][1]))) * L / N)
+        def quad(a, b, c, d): i = len(v); v.extend([tuple(a), tuple(b), tuple(c), tuple(d)]); f.append((i, i + 1, i + 2, i + 3))
+        for k in range(N): w = .022 * (1 - k / N) + .004; quad(P[k] + Vector((0, -w, 0)), P[k] + Vector((0, w, 0)), P[k + 1] + Vector((0, w, 0)), P[k + 1] + Vector((0, -w, 0)))
+        for k in range(4, N + 1):
+            t = k / N; l = .78 * math.sin(math.pi * min(1, t * .86 + .10)) ** .7 * random.uniform(.85, 1.1); fwd = Vector((math.cos(spine[min(k, N - 1)][1]), 0, math.sin(spine[min(k, N - 1)][1])))
+            for s in (-1, 1):
+                d = (fwd * (.55 + .5 * t) + Vector((0, s, .20))).normalized(); p = P[k]; wide = .026; side = fwd * wide; pts = [(p, .5)]
+                for q in range(1, 5): d = (d + Vector((0, 0, -.24 - random.uniform(0, .08)))).normalized(); p = p + d * l / 4; pts.append((p, [1, .9, .6, .05][q - 1]))
+                for (a, wa), (b, wb) in zip(pts, pts[1:]): quad(a - side * wa, a + side * wa, b + side * wb, b - side * wb)
+        m = bpy.data.meshes.new('frond'); m.from_pydata(v, [], f); m.update(); m.materials.append(leafmat('palmleaf', (.055, .13, .028))); m.shade_smooth(); FROND.append(m)
+    return random.choice(FROND)
+def palm(x, y, z, h, lean, way, dry=2):
+    """lean: how far the top is off the foot, in metres. way: towards which side, degrees."""
+    w = math.radians(way); base = Vector((x, y, z - .15)); path = []; rad = []
+    for k in range(27): t = k / 26; off = lean * t ** 1.7; path.append(base + Vector((math.sin(w) * off, math.cos(w) * off, h * t - .10 * lean * t * t))); rad.append(.125 * (1 - .42 * t) + .07 * math.exp(-t * 14) + .006 * (k % 2))
+    sweep(path, rad, tex('palm_tree_bark', .9, (.62, .56, .50), bump=1, uv=True, depth=.02, name='palmbark')); top = path[-1]; d0 = (path[-1] - path[-3]).normalized()
+    for k in range(22):
+        a = k * 2.39996 + random.uniform(-.2, .2); up = 1.05 - 1.65 * (k / 21) ** .9; o = link(bpy.data.objects.new('frond', frond())); o.matrix_world = Matrix.Translation(top + d0 * .05) @ Vector((0, 0, 1)).rotation_difference(d0).to_matrix().to_4x4() @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(-up, 4, 'Y') @ Matrix.Rotation(random.uniform(-.3, .3), 4, 'X') @ Matrix.Scale(h ** .25 / 1.6 * random.uniform(.9, 1.1), 4)
+    nut = plain('coconut', (.16, .10, .05), .6)
+    for k in range(5): a = k * 1.3; ball(top + Vector((math.cos(a) * .17, math.sin(a) * .17, -.16)), .10, nut, (1, 1, 1.2), 14)
+
+def forest():
+    dark = tex('dark_wooden_planks', 1.6, (.85, .62, .45), bump=.5, name='beam'); deck = tex('wood_floor_deck', 1.6, (.60, .46, .36), bump=.6, shine=.6, name='deck'); platform(2.35, -1.7, 3.2, deck, .7)
+    # a timber roof over the bed, open on all sides
+    Z, R, E = 2.42, 3.55, 2.95; roof = tex('brown_planks_03', 1.6, (.72, .50, .34), bump=.5, name='roof')
+    for x in (-2.2, 2.2):
+        for y in (-1.5, 3.0): box(x - .075, x + .075, y - .075, y + .075, -.7, Z, dark, .012); [tube((x, y + s * .05, Z - .62), (x, y + s * .62, Z - .04), .045, dark, n=4) for s in ((1,) if y < 0 else (-1,))]
+        box(x - .08, x + .08, -1.95, 3.55, Z, Z + .17, dark, .012)
+    for y in (-1.5, 3.0): box(-2.5, 2.5, y - .07, y + .07, Z - .02, Z + .15, dark, .012); box(-.07, .07, y - .06, y + .06, Z + .15, R - .1, dark, .01); [tube((s * .08, y, Z + .28), (s * 1.0, y, Z + .72), .05, dark, n=4) for s in (-1, 1)]
+    ang = math.atan2(R - Z, 2.2); L = E / math.cos(ang)
+    for s in (-1, 1):
+        o = box(-L / 2, L / 2, -2.0, 3.65, .03, .10, roof, 0); o.matrix_world = Matrix.Translation((s * E / 2, .8, R + .06 - math.tan(ang) * E / 2)) @ Matrix.Rotation(s * ang, 4, 'Y')
+        for y in np.arange(-1.9, 3.7, .55): o = box(-L / 2, L / 2, -.035, .035, -.09, .03, dark, .008); o.matrix_world = Matrix.Translation((s * E / 2, y, R + .06 - math.tan(ang) * E / 2)) @ Matrix.Rotation(s * ang, 4, 'Y')
+    box(-.06, .06, -2.0, 3.65, R - .14, R + .06, dark, .01)
+    bed(dark, tex('waffle_pique_cotton', .30, (1, .95, .88), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.62, .72, .42), bump=1, val=3.6, sat=.5, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.62, .36, .16), bump=.6, uv=True, name='cord'))
+    r = grid(3.0, 1.2, 60, 30, (0, 2.32, .012), tex('quatrefoil_jacquard_fabric', .8, (.62, .60, .42), bump=.5, uv=True, name='rug')); soft(r, .014, .008, .3, 0); beside(lw=17)
+    cu = sheer(see=.30)
+    for s in (-1, 1): drape([(s * 2.12, 2.92), (s * 2.12, 1.75)], .05, Z - .03, cu, .045, 8, (1.05, .22)); drape([(s * 2.12, -1.40), (s * 2.12, -.35)], .05, Z - .03, cu, .045, 8, (1.05, .22))
+    hang(-1.45, 2.95, 1.72, Z, .34, 14); hang(1.45, 2.95, 1.86, Z, .30, 12); lantern(-2.0, 2.45, 0, .36, 14); lantern(2.0, 2.7, 0, .40, 12, wood=True)
+    fairy([(-2.2, 2.90, Z - .06), (-.7, 2.90, Z - .06), (.7, 2.90, Z - .06), (2.2, 2.90, Z - .06)], 26, .28, .10); [fairy([(s * 2.12, 2.9, Z - .06), (s * 2.12, .9, Z - .06), (s * 2.12, -1.4, Z - .06)], 26, .28, .10) for s in (-1, 1)]
+    model('potted_plant_02', (-1.95, 1.35, 0), 40, height=.62); model('potted_plant_01', (2.0, 1.75, 0), 40, height=.80)
+    # the jungle
+    high = lambda x, y: -.62 + .20 * fract(x, y, 3.2, 3, 1) + .22 * smooth(5, 13, math.hypot(x, y)) * (1 + fract(x, y, 5, 2, 4)); inside = lambda x, y: abs(x) < 2.6 and -2.0 < y < 3.45
+    terrain('ground', high, .5, 24, 90, 160, tex('forest_ground_04', 2.4, (.62, .60, .48), bump=.9, depth=.04, shine=.7, name='soil'))
+    near = ring(2.9, 7.5, high, keep=inside); mid = ring(5, 13, high, keep=inside); far = ring(8.5, 19, high)
+    scatter('rock_moss_set_01', 9, ring(4.6, 11, high, keep=inside, sink=.25), (.5, 1.1)); scatter('rock_moss_set_02', 12, ring(3.6, 9, high, keep=inside, sink=.12), (.3, .6))
+    scatter('fern_02', 120, near, (.55, 1.05), tilt=10); scatter('fern_02', 120, mid, (.7, 1.3), tilt=10); scatter('anthurium_botany_01', 46, near, (.6, 1.15), [0, 1, 3]); scatter('calathea_orbifolia_01', 40, near, (.45, .8), [0, 1, 2]); scatter('shrub_02', 26, mid, (1.1, 2.1)); scatter('didelta_spinosa', 12, mid, (1.5, 2.6), [1, 2]); scatter('celandine_01', 60, near, (.22, .4))
+    scatter('grass_medium_01', 170, near, (.18, .42), [1, 9, 10, 0, 2]); scatter('dry_branches_medium_01', 14, near, None, tilt=0)
+    model('dead_tree_trunk_02', (-4.6, 5.4, high(-4.6, 5.4) - .15), 28, size=5.2); model('tree_stump_01', (4.3, 4.2, high(4.3, 4.2) - .08), 50, size=1.6)
+    for x, y, h, t in ((-5.2, 7.6, 10, 20), (6.4, 6.2, 11, 130), (1.6, 10.8, 13, 220), (-7.8, 1.5, 11, 300), (7.6, -1.2, 10, 70), (-3.4, 13, 14, 10), (4.6, 14, 13, 160), (0, -8, 12, 80), (-6, -6, 12, 190)): model('island_tree_01', (x, y, high(x, y) - .3), t, height=h, quiet=True)
+    palmish = [(-3.9, 4.6, 4.2, 1.2, 40), (4.9, 7.8, 6.4, 1.4, 300), (-6.8, 10, 7.5, 1.6, 90), (3.4, -4.4, 5, 1.0, 200)]
+    for x, y, h, l, w in palmish: palm(x, y, high(x, y), h, l, w)
+    say('jungle done')
+    if DAY: sky('mossy_forest', 1.0, 150, (.86, .96, .92), .85, level=.42)
+    else: sky('mossy_forest', 1.0, 150, (.34, .56, .92), .55, level=.030)
+
+SAND = lambda x, y: -.16 - max(0., y - 4.2) * .115 + .035 * fract(x, y, 2.6, 4, 2) * smooth(1.5, 4, math.hypot(x, y) + .5) + .9 * smooth(9, 34, -y + abs(x) * .28) * (1 + .5 * fract(x, y, 9, 3, 5))
+def beach():
+    wood = tex('oak_veneer_01', 1.2, (.72, .55, .40), bump=.25, name='pale'); platform(1.75, -1.0, 2.55, tex('wood_floor_deck', 1.6, (.92, .80, .66), bump=.5, name='deck'), 0)
+    bed(wood, tex('waffle_pique_cotton', .30, (1, .97, .93), bump=.7, val=1.6, sat=.2, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.42, .66, .72), bump=1, val=4.2, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.80, .52, .36), bump=.6, uv=True, name='cord')); beside(lw=16)
+    # four posts with a cloth roof and thin curtains
+    Z = 2.45; cu = sheer(see=.42)
+    for x in (-1.62, 1.62):
+        for y in (-.86, 2.38): tube((x, y, 0), (x, y, Z + .05), .038, wood, n=16)
+        tube((x, -1.0, Z), (x, 2.52, Z), .034, wood, n=16)
+    for y in (-.86, 2.38): tube((-1.76, y, Z), (1.76, y, Z), .034, wood, n=16)
+    top = grid(3.3, 3.3, 60, 60, (0, .76, Z + .05), sheer('topcloth', see=.15)); 
+    for vv in top.data.vertices: x, y = vv.co.x / 1.62, vv.co.y / 1.62; vv.co.z = -.22 * max(0, 1 - x * x) * (.35 + .65 * abs(math.sin(2.2 * (y + 1)))) + .012 * math.sin(14 * x)
+    for s in (-1, 1): drape([(s * 1.62, 2.34), (s * 1.62, 1.10)], .06, Z - .02, cu, .05, 9, (1.05, .20)); drape([(s * 1.62, -.82), (s * 1.62, .25)], .06, Z - .02, cu, .05, 9, (1.05, .20))
+    fairy([(-1.62, 2.36, Z - .04), (0, 2.36, Z - .04), (1.62, 2.36, Z - .04)], 20, .25, .13)
+    sand = tex('coast_sand_01', 2.6, (.98, .90, .80), bump=.8, depth=.03, name='sand'); terrain('sand', SAND, .6, 60, 170, 260, sand, index=7)
+    # the bay: low green headlands far off on both sides
+    def hills(x, y): a = math.degrees(math.atan2(x, y)); d = math.hypot(x, y); w = smooth(24, 52, abs(a - 6)) ; return -1.6 + w * smooth(70, 130, d) * (15 + 13 * fract(x, y, 60, 4, 8)) * (1 - .5 * smooth(150, 260, d))
+    terrain('hills', hills, 62, 290, 70, 420, tex('forest_leaves_03' if 0 else 'aerial_grass_rock', 26, (.42, .60, .40), bump=1, depth=1.5, name='hills'), 20, 160); terrain('hills', hills, 62, 290, 70, 420, MAT['hills'], -160, -18)
+    for x, y, h, l, w in ((-3.7, 3.4, 5.6, 2.1, 35), (-4.6, 1.0, 6.8, 1.6, 60), (4.4, 2.6, 6.2, 2.4, -30), (5.8, .2, 7.4, 1.8, 10), (3.9, -3.0, 6, 1.2, 160), (-3.6, -3.6, 6.6, 1.4, 220), (-7.6, 4.2, 6.4, 2.2, 30), (8.6, 3.8, 7.0, 2.3, -20), (0.8, -5.4, 7.2, 1.2, 180), (-10, .8, 7.6, 1.6, 80), (10.8, 1.2, 7.2, 1.4, -70)): palm(x, y, SAND(x, y), h, l, w)
+    back = lambda x, y: y > -2.6 + abs(x) * .22 or math.hypot(x, y) < 3.6
+    scatter('shrub_02', 40, ring(4, 22, SAND, 95, 265, back), (.9, 1.9)); scatter('searsia_lucida', 12, ring(5, 18, SAND, 95, 265, back), (1.2, 2.2), [4, 3]); scatter('grass_medium_02', 90, ring(3.4, 11, SAND, 80, 280, lambda x, y: y > .5), (.3, .6)); scatter('anthurium_botany_01', 16, ring(3.6, 8, SAND, 110, 250, back), (.6, 1.0), [0, 1])
+    for x, y, h, t in ((-6.8, 8.6, .8, 20), (-8.6, 9.8, 1.2, 130), (-7.9, 11.4, .7, 80), (9.4, 9.4, 1.0, 200), (11.2, 10.8, 1.5, 40)): model('coast_rocks_05', (x, y, SAND(x, y) - .25), t, height=h, quiet=True)
+    model('dead_tree_trunk_02', (3.7, 6.6, SAND(3.7, 6.6) - .12), -24, size=2.8); model('lambis_shell', (.95, 3.5, SAND(.95, 3.5)), 40, size=.22); model('lambis_shell', (-1.2, 4.3, SAND(-1.2, 4.3)), 160, size=.17); model('folding_wooden_stool', (2.3, 1.7, SAND(2.3, 1.7)), 30, height=.42)
+    for x, y, h in ((-2.1, 2.9, .38), (2.15, 3.0, .34), (-2.5, 4.9, .34), (2.7, 4.7, .36)): lantern(x, y, SAND(x, y), h, 15)
+    if DAY: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.92, .98, 1.04), 1, level=.62)
+    else: sky('kloofendal_overcast_puresky', 1.0, 30, (.40, .58, 1.0), .55, level=.050); area((-20, 60, 34), (0, 0, 0), 10, 10, 52000, (.60, .74, 1), 'sky')
+
+def penguin(x, y, z, turn, h=.62):
+    back, belly, beak = plain('pback', (.012, .014, .020), .55, sheen=.3), plain('pbelly', (.86, .86, .84), .7, sheen=.3), plain('pbeak', (.85, .34, .06), .5); M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(h, 4)
+    P = [ball((0, 0, .44), .5, back, (.40, .36, .86), 28), ball((0, .045, .41), .5, belly, (.34, .32, .76), 28), ball((0, .015, .87), .5, back, (.25, .27, .25), 24), ball((0, .06, .815), .5, belly, (.17, .20, .13), 20), ball((0, .15, .875), .5, beak, (.045, .15, .040), 12)]
+    P += [ball((s * .205, -.01, .47), .5, back, (.055, .20, .56), 16) for s in (-1, 1)] + [ball((s * .09, .07, .025), .5, beak, (.12, .22, .05), 12) for s in (-1, 1)] + [ball((s * .075, .115, .905), .5, plain('peye', (.004, .004, .004), .15), (.026, .026, .030), 10) for s in (-1, 1)]
+    for o in P[5:7]: o.rotation_euler.y = math.radians(-13 if o.location.x > 0 else 13)
+    bpy.context.view_layer.update()
+    for o in P: o.matrix_world = M @ o.matrix_world
+def ridge(x, y, size, seed): return noise.ridged_multi_fractal(Vector((x / size, y / size, seed)), .95, 2.1, 7, .9, 2.0, noise_basis='PERLIN_ORIGINAL')
+def ICE(x, y):
+    d = math.hypot(x, y); a = math.degrees(math.atan2(x, y)); near = .10 * fract(x, y * 2.6, 3.5, 4, 3) + .35 * fract(x, y, 16, 3, 6) * smooth(5, 22, d)
+    return -.10 + near * smooth(2.0, 4.5, d) + smooth(80, 240, d) * (16 + 34 * ridge(x, y, 95, 2.6)) * (.55 + .45 * math.cos(math.radians(a * 1.7 + 30)) ** 2) + 1.4 * smooth(25, 80, d) * fract(x, y, 40, 3, 9)
+def snowmat():
+    m = tex('snow_02', 2.2, (.97, .985, 1.0), rough=.55, bump=.8, depth=.04, val=1.25, sat=.3, name='snow'); nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Subsurface Weight'].default_value = 0
+    g = nt.nodes.new('ShaderNodeNewGeometry'); s = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(g.outputs['True Normal'], s.inputs[0]); tc = nt.nodes.new('ShaderNodeTexNoise'); tc.inputs['Scale'].default_value = .09; tc.inputs['Detail'].default_value = 8; nt.links.new(g.outputs['Position'], tc.inputs['Vector']); ad = nt.nodes.new('ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = .30; ad.inputs[2].default_value = -.15; nt.links.new(tc.outputs[0], ad.inputs[0]); su = nt.nodes.new('ShaderNodeMath'); nt.links.new(s.outputs[2], su.inputs[0]); nt.links.new(ad.outputs[0], su.inputs[1])
+    r = nt.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = .60; r.inputs[2].default_value = .72; r.inputs[3].default_value = 1; r.inputs[4].default_value = 0; nt.links.new(su.outputs[0], r.inputs[0]); old = b.inputs['Base Color'].links[0].from_socket; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; nt.links.new(r.outputs[0], mx.inputs['Factor']); nt.links.new(old, mx.inputs[6]); mx.inputs[7].default_value = (.055, .062, .080, 1); nt.links.new(mx.outputs[2], b.inputs['Base Color']); return m
+def ice():
+    snow = snowmat(); wood = tex('dark_wooden_planks', 1.4, (.86, .66, .50), bump=.4, name='bedwood'); platform(2.0, -1.25, 2.7, tex('wood_floor_deck', 1.6, (.66, .54, .44), bump=.6, name='deck'), 0)
+    bed(wood, tex('waffle_pique_cotton', .30, (.96, .97, 1), bump=.7, val=1.55, sat=.2, sheen=.2, uv=True, name='duvet'), tex('curly_teddy_natural', .35, (1, .93, .84), bump=1, val=1.25, sat=.6, sheen=.6, uv=True, name='throw'), tex('knitted_fleece', .3, (1, .34, .22), bump=.8, val=4, sat=.5, uv=True, name='cord')); beside(lw=24)
+    r = grid(2.9, 1.0, 60, 30, (0, 2.18, .012), tex('curly_teddy_natural', .5, (.92, .84, .74), bump=1, uv=True, name='fur')); soft(r, .03, .02, .2, 1)
+    terrain('snow', ICE, .6, 420, 260, 420, snow, index=7)
+    # snow blown up against the deck, and a low wall of snow blocks behind the bed
+    for k in range(46): a = random.uniform(0, 2 * math.pi); x, y = 2.25 * math.cos(a), .72 + 2.25 * math.sin(a); x, y = max(-2.25, min(2.25, x * 1.25)), max(-1.5, min(2.95, .72 + (y - .72) * 1.2)); ball((x, y, -.10), random.uniform(.16, .34), snow, (1.5, 1.4, .55), 18)
+    block = tex('snow_02', 1.2, (.90, .95, 1.0), rough=.6, bump=.9, depth=.03, val=1.2, sat=.3, name='block')
+    for row in range(5):
+        n = 13
+        for k in range(n): a = math.radians(108 + 144 * (k + (.5 if row % 2 else 0)) / n); rr = 2.75 - .05 * row; x, y = rr * math.sin(a), rr * math.cos(a) + .2; o = box(-.27, .27, -.15, .15, 0, .30, block, .035, 3); o.matrix_world = Matrix.Translation((x, y, -.12 + row * .295 + random.uniform(-.008, .008))) @ Matrix.Rotation(-a + random.uniform(-.03, .03), 4, 'Z')
+    for x, y, h in ((-2.5, 3.2, .42), (2.55, 3.1, .40), (-3.6, 5.2, .36), (3.9, 4.9, .38), (-1.75, 2.45, .30)): lantern(x, y, max(ICE(x, y), 0 if abs(x) < 2 and y < 2.7 else -9), h, 26)
+    # a small fire in a ring of stones
+    F = (1.05, 4.3); z = ICE(*F); model('stone_fire_pit', (*F, z - .06), 20, size=1.25); bark = tex('pine_bark', .6, (.75, .55, .42), bump=1, uv=True, depth=.02, name='bark'); ember = glow('ember', (1, .22, .03), 14)
+    for a in (0, 62, 121): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); tube((F[0] - .30 * c, F[1] - .30 * s, z + .10), (F[0] + .30 * c, F[1] + .30 * s, z + .20), .05, bark, n=16)
+    for i in range(46): o = ball((F[0] + random.uniform(-.24, .24), F[1] + random.uniform(-.24, .24), z + random.uniform(.04, .10)), random.uniform(.012, .034), ember if i % 2 else plain('coal', (.02, .015, .013), .9), (1.2, 1, .7), 8); o.lightgroup = 'lamp'
+    lamp((F[0], F[1], z + .50), 150, (1, .46, .16), .14); model('folding_wooden_stool', (2.35, 4.1, ICE(2.35, 4.1) - .02), 70, height=.42)
+    for x, y, t, h in ((-4.6, 7.0, 160, .66), (-5.4, 7.7, 205, .72), (-3.9, 8.0, 130, .60), (-5.0, 8.9, 185, .68), (-6.4, 7.1, 230, .42), (5.6, 9.6, 150, .68), (6.4, 10.3, 200, .64)): penguin(x, y, ICE(x, y) - .02, t, h)
+    for x, y, w, h, t in ((-13, 22, 3.2, 2.6, 20), (17, 27, 4.4, 3.8, 50), (-26, 38, 7, 6, 10), (30, 55, 10, 9, 70), (5, 46, 5, 3.4, 30)):          # leaning blocks of old ice
+        o = ball((x, y, ICE(x, y)), 1, plain('oldice', (.50, .72, .86), .22, trans=0, coat=.6), (w / 2, w / 2.6, h), 40)
+        for vv in o.data.vertices: q = noise.cell_vector(vv.co * (2.2 / w)) ; n_ = noise.noise(vv.co * (3.2 / w)); vv.co *= .86 + .26 * q.x + .10 * n_
+        o.rotation_euler = (.1, .2, math.radians(t))
+        for pp in o.data.polygons: pp.use_smooth = False
+    if DAY: sky('snow_field_puresky', 1.0, 200, (.92, .97, 1.05), 1, level=.66)
+    else: sky('qwantani_night_puresky', 1.0, 210, (.62, .80, 1.0), .9, level=.022); area((-40, 70, 60), (0, 10, 0), 16, 16, 90000, (.30, .95, .70), 'sky'); area((50, 30, 60), (0, 10, 0), 16, 16, 40000, (.45, .62, 1), 'sky')
+
+def lake():
+    W_ = -.62; dark = tex('dark_wooden_planks', 1.4, (.80, .62, .48), bump=.4, name='bedwood'); platform(2.1, -1.5, 3.5, tex('wood_floor_deck', 1.6, (.58, .47, .38), bump=.6, shine=.6, name='deck'), 1.6)
+    for x in (-2.1, 2.1):
+        for y in (-1.3, .9, 3.4): tube((x, y, -1.6), (x, y, .55 if y > 3 else .30), .075, dark, n=18)
+    bed(dark, tex('waffle_pique_cotton', .30, (.98, .95, .90), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.86, .42, .20), bump=1, val=4, sat=.45, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.24, .36, .34), bump=.6, uv=True, name='cord')); beside(lw=20)
+    r = grid(2.9, 1.3, 60, 30, (0, 2.42, .012), tex('quatrefoil_jacquard_fabric', .8, (.42, .50, .52), bump=.5, uv=True, name='rug')); soft(r, .014, .008, .3, 0)
+    for x, y, h in ((-1.8, 3.15, .38), (1.8, 3.15, .36), (-1.85, 1.0, .30)): lantern(x, y, 0, h, 17)
+    lantern(1.85, 1.25, 0, .38, 12, wood=True); fairy([(-2.1, 3.4, .52), (-2.1, .9, .30)], 12, .2, .06); fairy([(2.1, 3.4, .52), (2.1, .9, .30)], 12, .2, .06)
+    # shores: a wooded point close by on the left, forest all round, mountains behind
+    def shore(x, y):
+        d = math.hypot(x, y); a = math.degrees(math.atan2(x, y)); edge = 62 + 16 * math.sin(math.radians(a * 2.1 + 40)) + 9 * fract(x, y, 26, 3, 3); point = math.hypot((x + 17) / 1.0, (y - 21) / .62); left = 2.3 * smooth(11.5, 3.5, point + 1.6 * fract(x, y, 4, 3, 2)); behind = 2.0 * smooth(9, 17, -y + abs(x) * .25 + 2 * fract(x, y, 6, 2, 1))
+        land = smooth(edge, edge + 14, d) * 3.2 + max(0, d - edge) * .16 * (1 + .5 * fract(x, y, 45, 3, 5)); mount = smooth(170, 420, d) * (52 + 92 * ridge(x, y, 210, 7.7)) * (.35 + .65 * math.cos(math.radians(a * .9 - 12)) ** 2)
+        return W_ - .9 + max(left + (.5 if left > .4 else 0), behind, land + mount) + .10 * fract(x, y, 2, 3, 7)
+    moss = tex('forest_ground_04', 3.2, (.50, .54, .40), bump=.9, depth=.05, name='shore'); terrain('shore', shore, 7, 640, 240, 520, moss)
+    dry = lambda x, y: shore(x, y) < W_ + .22; need('fir_tree_01'); need('fir_sapling_medium')
+    scatter('fir_tree_01', 17, ring(16, 34, shore, -62, -18, dry, .2), (7, 13), [2], 2); scatter('fir_sapling_medium', 16, ring(14, 33, shore, -64, -16, dry, .1), (2.5, 6), [1, 2], 3); scatter('rock_moss_set_01', 15, ring(12, 30, shore, -66, -14, lambda x, y: not W_ - .35 < shore(x, y) < W_ + .5, .3), (.5, 1.3)); scatter('fern_02', 60, ring(13, 24, shore, -62, -18, dry), (.6, 1.1)); scatter('shrub_02', 24, ring(13, 28, shore, -62, -18, dry), (1, 1.8))
+    scatter('fir_tree_01', 26, ring(14, 34, shore, 120, 240, dry, .2), (8, 15), [2], 2); scatter('fern_02', 40, ring(12, 22, shore, 125, 235, dry), (.6, 1.1))
+    scatter('fir_tree_01', 900, ring(62, 190, shore, 0, 360, dry, .3), (9, 19), [2], 2); scatter('fir_sapling_medium', 500, ring(62, 130, shore, 0, 360, dry, .3), (6, 12), [2], 3); scatter('fir_tree_01', 700, ring(180, 340, shore, -95, 95, lambda x, y: shore(x, y) > 60 or dry(x, y), .3), (13, 22), [2], 2)
+    scatter('rock_moss_set_01', 60, ring(55, 95, shore, -120, 120, lambda x, y: not W_ - .3 < shore(x, y) < W_ + .5, .3), (.8, 2.2))
+    if DAY: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.88, .96, 1.04), 1, level=.50)
+    else: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.36, .56, 1.0), .6, level=.036)
+
 # ==================== picture ====================
 VL = bpy.context.view_layer
 for g in GROUPS: VL.lightgroups.add(name=g)
-{'bedroom': bedroom, 'storm': storm, 'cabin': cabin}[ROOM](); say('built', len(bpy.data.objects), 'things')
+{'bedroom': bedroom, 'storm': storm, 'cabin': cabin, 'forest': forest, 'beach': beach, 'ice': ice, 'lake': lake}[ROOM](); say('built', len(bpy.data.objects), 'things')
 cam = bpy.data.cameras.new('cam'); co = link(bpy.data.objects.new('cam', cam)); co.location = (0, 0, EYE); co.rotation_euler = (math.pi / 2, 0, 0); S.camera = co; S.render.engine = 'CYCLES'
 cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; cam.clip_start = .02
 R = S.render; R.resolution_x = W; R.resolution_y = W // 2; R.resolution_percentage = 100; R.film_transparent = True; cy = S.cycles; cy.device = 'CPU'; cy.samples = SPP; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02; cy.use_denoising = False; cy.max_bounces = 7; cy.diffuse_bounces = 4; cy.glossy_bounces = 3; cy.transmission_bounces = 4; cy.transparent_max_bounces = 16; cy.sample_clamp_indirect = 4; cy.sample_clamp_direct = 0; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_light_tree = True; cy.film_transparent_glass = False; R.use_persistent_data = False; S.view_settings.view_transform = 'Raw'
 if SIDE != 'mono':
     R.use_multiview = True; R.views_format = 'STEREO_3D'; st = cam.stereo; st.use_spherical_stereo = True; st.convergence_mode = 'PARALLEL'; st.interocular_distance = .060; st.pivot = 'CENTER'; st.use_pole_merge = True; st.pole_merge_angle_from = math.radians(55); st.pole_merge_angle_to = math.radians(82)
     for v in R.views: v.use = v.name == SIDE
-VL.use_pass_environment = True; VL.cycles.denoising_store_passes = True
+VL.use_pass_environment = True; VL.use_pass_z = VL.use_pass_object_index = True; VL.cycles.denoising_store_passes = True
 S.use_nodes = True; nt = S.node_tree; nt.nodes.clear(); rl = nt.nodes.new('CompositorNodeRLayers'); fo = nt.nodes.new('CompositorNodeOutputFile'); fo.base_path = OUT; fo.format.file_format = 'OPEN_EXR_MULTILAYER' if 0 else 'OPEN_EXR'; fo.format.color_depth = '16'; fo.format.exr_codec = 'ZIP'; fo.file_slots.clear(); R.image_settings.file_format = 'OPEN_EXR'
 def out(n, s): fo.file_slots.new(n); nt.links.new(s, fo.inputs[n])
 def clean(s): d = nt.nodes.new('CompositorNodeDenoise'); d.use_hdr = True; nt.links.new(s, d.inputs['Image']); nt.links.new(rl.outputs['Denoising Normal'], d.inputs['Normal']); nt.links.new(rl.outputs['Denoising Albedo'], d.inputs['Albedo']); return d.outputs[0]
 for g in GROUPS: out(g, clean(rl.outputs['Combined_' + g]))
-out('env', rl.outputs['Env']); al = nt.nodes.new('CompositorNodeCombineColor'); [nt.links.new(rl.outputs['Alpha'], al.inputs[k]) for k in range(3)]; out('alpha', al.outputs[0])
+out('env', rl.outputs['Env']); al = nt.nodes.new('CompositorNodeCombineColor'); [nt.links.new(rl.outputs['Alpha'], al.inputs[k]) for k in range(3)]; out('alpha', al.outputs[0]); out('far', rl.outputs['Depth']); out('index', rl.outputs['IndexOB'])
 S.frame_set(1); say('render', W, SPP, SIDE); bpy.ops.render.render(); say('rendered', sorted(os.listdir(OUT)))
 
 # ---------- mix the light groups into one picture and one small map ----------
 def load(n):
     f = [x for x in sorted(os.listdir(OUT)) if x.startswith(n) and x.endswith('.exr')][0]; i = bpy.data.images.load(f'{OUT}/{f}'); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); a = a.reshape(i.size[1], i.size[0], 4)[::-1, :, :3].copy(); bpy.data.images.remove(i); os.remove(f'{OUT}/{f}'); return np.nan_to_num(a)
 L = {g: load(g) for g in GROUPS}; envp = load('env'); al = load('alpha')[..., :1]
-back = envp * (1 - al); base = L['sky'] + L['lamp'] + L['fire'] + (0 if ROOM == 'storm' else back)
+back = envp * (1 - al); far = np.minimum(load('far')[..., :1], 1e5); index = load('index')[..., :1]; far[al < .5] = 1e5
+if WILD:                                                                       # haze: the further, the more it takes the colour of the sky above the horizon
+    h_ = envp.shape[0]; w_ = envp.shape[1]; band = envp[int(h_ * .40):int(h_ * .485)].mean(0); band = np.stack([np.convolve(np.r_[band[-w_ // 6:, c], band[:, c], band[:w_ // 6, c]], np.ones(w_ // 6) / (w_ // 6), 'same')[w_ // 6:-(w_ // 6)] for c in range(3)], 1)[None]
+    reach = {'forest': 38, 'beach': 210, 'ice': 420, 'lake': 190}[ROOM]; mist = (1 - np.exp(-np.maximum(far - 3, 0) / reach)) * al; keep = 1 - mist
+    for g in ('lamp', 'fire'): L[g] *= keep
+    L['sky'] = L['sky'] * keep + band * mist
+base = L['sky'] + L['lamp'] + L['fire'] + (0 if ROOM == 'storm' else back)
 say('mean', {g: round(float(L[g].mean()), 4) for g in GROUPS}, 'all', round(float(base.mean()), 4), 'median', round(float(np.median(base.max(2))), 4))
-EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .80, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.9, ('cabin', 'day'): 1.15}.get((ROOM, TIME), 1)
+EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .80, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.9, ('cabin', 'day'): 1.15, ('forest', 'night'): 2.6, ('forest', 'day'): 1.25, ('beach', 'night'): 2.4, ('beach', 'day'): 1.0, ('ice', 'night'): 2.6, ('ice', 'day'): .95, ('lake', 'night'): 2.6, ('lake', 'day'): 1.15}.get((ROOM, TIME), 1)
 def film(c):                                                                    # soft shoulder, keeps bright lamps from clipping hard
     c = c * EXP; a, b, k, d, e = 2.51, .03, 2.43, .59, .14; c = c * .75; return np.clip((c * (a * c + b)) / (c * (k * c + d) + e), 0, 1)
 def srgb(c): return np.where(c < .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-8), 1 / 2.4) - .055)
@@ -380,4 +615,6 @@ rng = np.random.default_rng(1); pic = srgb(film(base)); pic += rng.uniform(-.5, 
 k = max(1, W // 2048)
 def small(a): h, w = a.shape[:2]; return a[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, -1).mean((1, 3))
 lum = lambda a: a @ np.array([.3, .6, .1], np.float32); tot = small(lum(base)[..., None])[..., 0] + 1e-5
-m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2); save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
+if WILD:                                                                       # lamp share, how far away (0 near, 1 beyond 9 m), open sky / open ground that weather may paint on
+    m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(np.clip((far - 2.6) / 6.4, 0, 1))[..., 0], small(np.where(index == 7, .55, 0) * al + (1 - al))[..., 0]], 2)
+else: m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2); save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
