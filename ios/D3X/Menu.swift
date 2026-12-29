@@ -38,7 +38,7 @@ struct MenuView: View {
                     pill("Back to standard") { cfg.standardLens() }
                 }
                 box("In VR") {
-                    Text("Pinch to click, or rest your pointer finger on a button until it presses. Hold a window by its top bar: reach out to push it away, pull your hand back to bring it closer. Drag a lower corner to change its size. Hold an open palm to your face for a menu. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
+                    Text("Pinch to click, or rest your pointer finger on a button until it presses. Hold a window by its top bar or any empty part: reach out to push it away, pull your hand back to bring it closer. Drag a lower corner to change its size. Hold an open palm to your face for a menu. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
                 }
             }.padding(.horizontal, 20).padding(.bottom, 30)
         }

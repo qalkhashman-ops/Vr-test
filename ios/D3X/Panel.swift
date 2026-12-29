@@ -27,6 +27,7 @@ final class Panel {
     let bar: CGFloat = 60, btn: CGFloat = 72, grip: CGFloat = 96
     var items: [Item] = [], build: ((Panel) -> [Item])?
     var typing: ((String) -> Void)?, web: Web?, onClose: (() -> Void)?
+    var ready = false                               // glows a little when the cursor could take hold of the window here
     private var dirty = true, wait = 0.0
     var redrawEvery = 0.0
     let ctx: CGContext
@@ -44,7 +45,7 @@ final class Panel {
 
     func animate(_ dt: Float, grabbed: Bool, hovered: Bool, slice: Int) {
         if visible { pop.step(1, dt) } else { pop.step(0, dt, 320, 34) }
-        hover.step(hovered ? 1 : 0, dt, 160, 24); held.step(grabbed ? 1 : 0, dt, 160, 24)
+        hover.step(hovered ? 1 : 0, dt, 160, 24); held.step(grabbed ? 1 : ready ? 0.5 : 0, dt, 160, 24)
         for i in lift.indices { lift[i].step(!hovered || slice < 0 || slices == 1 ? 0 : i == slice ? 1 : abs(i - slice) == 1 ? 0.3 : 0, dt, 320, 22) }
         if headLocked { return }
         let k = 1 - exp(-dt * (grabbed ? 17 : 8))
@@ -79,6 +80,13 @@ final class Panel {
     }
     /// The button at this spot, if there is one. The grab bar and corners do not count.
     func buttonAt(_ x: CGFloat, _ y: CGFloat) -> CGRect? { items.last { ($0.tap != nil || $0.drag != nil) && $0.rect.contains(CGPoint(x: x, y: y)) }?.rect }
+    /// Is the cursor on, or a bit above, the bar that moves this window? Much bigger than the bar itself, so it is easy to catch.
+    func onBar(_ d: V3) -> Bool {
+        if !chrome || !visible { return false }; guard let h = quads[0].hit(d), abs(h.x) <= 1.02, h.y >= 0 else { return false }
+        let y = (1 - h.y) / 2 * Float(ph); return y < 0 ? -y * width / Float(pw) < 0.055 * dist : y < Float(bar) + 14 && (h.x + 1) / 2 * Float(pw) < Float(pw) - Float(btn) * 3
+    }
+    /// Nothing here reacts to a touch. Such places can be used to move the window.
+    func idle(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && buttonAt(x, y) == nil && !(web?.area.contains(CGPoint(x: x, y: y)) ?? false) }
     func inCorner(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && y > CGFloat(ph) - grip && (x < grip || x > CGFloat(pw) - grip) }
 
     // ---- touch, in panel pixels

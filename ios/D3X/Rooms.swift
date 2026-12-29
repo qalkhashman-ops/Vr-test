@@ -10,6 +10,13 @@ final class PaintedRooms {
     static func painted(_ env: Int) -> Bool { (5...8).contains(env) }
     private struct Sheet { let w: Int, h: Int, px: CGContext }
     private let queue = DispatchQueue(label: "rooms", qos: .userInitiated)
+    private var noise: GLuint = 0
+    /// Random dots, blurred by the graphics chip itself: far cheaper than working out clouds and waves number by number.
+    private func dots() {
+        glGenTextures(1, &noise); glBindTexture(GLenum(GL_TEXTURE_2D), noise); var b = [UInt8](); b.reserveCapacity(262144); for _ in 0..<65536 { let q = UInt8.random(in: 0...255); b += [q, q, q, 255] }
+        for (k, v) in [(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_REPEAT), (GL_TEXTURE_WRAP_T, GL_REPEAT)] { glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(k), v) }
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA8, 256, 256, 0, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), b)
+    }
     private var prog: Prog?, tex: [GLuint] = [0, 0, 0, 0], fresh: [GLuint] = [0, 0, 0, 0], haveKey = "", asked = "", ready: (String, [Sheet])?, up: (String, [Sheet])?, sheet = 0, row = 0
 
     private static func read(_ name: String, _ shrink: Int) -> Sheet? {
@@ -47,7 +54,8 @@ final class PaintedRooms {
     }
     func draw(_ env: Int, _ eye: Int, _ head: M3, _ e: V3, _ v: [Float], _ time: Float, _ dim: Float, _ day: Float, _ fade: Float, _ bolt: [Float]) {
         guard let p = prog else { return }; let k = tex[eye * 2] != 0 ? eye * 2 : 0
-        p.use(); glUniformMatrix3fv(p.u("uRot"), 1, GLboolean(GL_TRUE), head.list); p.f3("uEye", e); p.f4("uView", v); p.i("uRoom", env); p.f("uTime", time.truncatingRemainder(dividingBy: 3600)); p.f("uDim", dim); p.f("uDay", day); p.f("uFade", fade); p.f4("uBolt", bolt); p.i("uPano", 0); p.i("uMap", 2)
+        glActiveTexture(GLenum(GL_TEXTURE3)); if noise == 0 { dots() }; glBindTexture(GLenum(GL_TEXTURE_2D), noise)
+        p.use(); p.i("uNoise", 3); glUniformMatrix3fv(p.u("uRot"), 1, GLboolean(GL_TRUE), head.list); p.f3("uEye", e); p.f4("uView", v); p.i("uRoom", env); p.f("uTime", time.truncatingRemainder(dividingBy: 3600)); p.f("uDim", dim); p.f("uDay", day); p.f("uFade", fade); p.f4("uBolt", bolt); p.i("uPano", 0); p.i("uMap", 2)
         glActiveTexture(GLenum(GL_TEXTURE2)); glBindTexture(GLenum(GL_TEXTURE_2D), tex[k + 1]); glActiveTexture(GLenum(GL_TEXTURE0)); glBindTexture(GLenum(GL_TEXTURE_2D), tex[k]); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
     }
 }

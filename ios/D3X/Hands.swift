@@ -15,8 +15,9 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var wantBoth = false, two = true, keep = false
     var latest: CVPixelBuffer?
     private(set) var rate = 0, delay = 0, work = 0, onGpu = false
+    private var readAt = 0.0, handAt = 0.0
     private var frames = 0, delays = 0.0, works = 0.0, since = 0.0
-    var grace: Double { (4.5 / Double(max(rate, 1))).clamped(0.25, 0.5) }
+    let grace = 0.45
 
     func start() {
         queue.async { [self] in
@@ -64,7 +65,9 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
         guard let px = CMSampleBufferGetImageBuffer(s), let one = solo else { return }
         let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px); tanY = tanX * (h < w ? Float(h) / Float(w) : 0.75)
-        let from = CACurrentMediaTime(); var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
+        let from = CACurrentMediaTime()
+        // about 30 readings a second are plenty, the drawing smooths between them. With no hand in sight a dozen a second will find one.
+        if from - readAt < (from - handAt > 1.5 && !keep ? 0.080 : 0.026) { return }; readAt = from; var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
         if keep { DispatchQueue.main.async { self.latest = px } }
         guard let pic = try? MPImage(pixelBuffer: px) else { return }
         let ms = max(Int(taken * 1000), lastMs + 1); lastMs = ms
@@ -77,6 +80,7 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let now = CACurrentMediaTime(); frames += 1; delays += now - taken; works += now - from
         if now - since > 1 { rate = Int((Double(frames) / (now - since)).rounded()); delay = Int(delays / Double(frames) * 1000); work = Int(works / Double(frames) * 1000); frames = 0; delays = 0; works = 0; since = now }
         guard let g = r, !g.landmarks.isEmpty else { return }
+        handAt = now
         var list: [Seen] = []; let tx = tanX, ty = tanY
         for (n, lm) in g.landmarks.prefix(2).enumerated() where lm.count == 21 && n < g.worldLandmarks.count {
             // Points outside the picture are guesses. A hand that is mostly outside is left where it was last seen well, instead of twisting.

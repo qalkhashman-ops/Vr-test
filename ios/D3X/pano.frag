@@ -2,10 +2,10 @@
 precision highp float;
 // Shows a room that was painted in advance, one picture per eye, and adds everything that moves: fire, rain, clouds, sea, lightning.
 in vec2 vP; out vec4 o;
-uniform mat3 uRot; uniform vec3 uEye; uniform vec4 uView; uniform int uRoom; uniform float uTime,uDim,uDay,uFade; uniform sampler2D uPano,uMap; uniform vec4 uBolt; // uBolt: flash, direction, shape, bolt itself
+uniform mat3 uRot; uniform vec3 uEye; uniform vec4 uView; uniform int uRoom; uniform float uTime,uDim,uDay,uFade; uniform sampler2D uPano,uMap,uNoise; uniform vec4 uBolt; // uBolt: flash, direction, shape, bolt itself
 float h1(float n){return fract(sin(n*127.1)*43758.5453);}
 float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return textureLod(uNoise,(i+f+.5)/256.,0.).r;}
 float fbm(vec2 p,int n){float s=0.,a=.5;for(int i=0;i<n;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.5;}return s;}
 vec2 at(vec3 d){return vec2(atan(d.x,-d.z)/6.2831853+.5,.5-asin(clamp(d.y,-1.,1.))/3.14159265);}
 
@@ -21,7 +21,7 @@ vec3 nothing(vec3 e,vec3 d){
 // ---- the storm: rolling clouds lit from inside, a dark sea, lightning
 float near(float a,float b){float x=abs(a-b);return min(x,6.2831853-x);}
 vec3 clouds(vec3 d,float yaw){
-  float up=max(d.y,.0);vec2 p=d.xz/(up+.16)*.85;float t=uTime*.018;vec2 w=vec2(fbm(p*.9+t,3),fbm(p*.9-t+7.,3));float a=fbm(p*.75+w*1.5+vec2(t*2.,0),5),b=fbm(p*1.9-w+vec2(-t*3.,t),3);
+  float up=max(d.y,.0);vec2 p=d.xz/(up+.16)*.85;float t=uTime*.018;vec2 w=vec2(fbm(p*.9+t,2),fbm(p*.9-t+7.,2))*1.15;float a=fbm(p*.75+w*1.5+vec2(t*2.,0),4),b=fbm(p*1.9-w+vec2(-t*3.,t),3);
   float thick=smoothstep(.25,.78,a*.75+b*.25);vec3 c=mix(vec3(.105,.125,.165),vec3(.016,.020,.030),thick);c+=vec3(.05,.06,.08)*pow(max(0.,b-.45),2.)*6.;
   c*=.45+.75*smoothstep(.0,.45,up);c=mix(vec3(.050,.062,.082),c,smoothstep(.0,.16,up));
   float k=exp(-near(yaw,uBolt.y)*1.9)*exp(-abs(up-.32)*2.2),inside=1.15-thick*.85;c*=.55;c+=vec3(.55,.66,1.)*uBolt.x*(k*.42+.030)*inside;return c;}
@@ -33,7 +33,7 @@ float bolt(float yaw,float y){
 vec3 storm(vec3 e,vec3 d){
   float yaw=atan(d.x,-d.z);vec3 c;
   if(d.y>0.){c=clouds(d,yaw);c+=vec3(.70,.78,1.)*bolt(yaw,d.y)*.75;}
-  else{float h=2.5+e.y,t=h/max(-d.y,2e-3);vec2 p=(e+d*t).xz;float far=exp(-t*.010);vec2 q=p*.55+vec2(uTime*.35,uTime*.22);float a=fbm(q,4),b=fbm(q+vec2(.35,0),4),c2=fbm(q+vec2(0,.35),4);vec3 n=normalize(vec3((a-b)*2.2*far,1.,(a-c2)*2.2*far));
+  else{float h=2.5+e.y,t=h/max(-d.y,2e-3);vec2 p=(e+d*t).xz;float far=exp(-t*.010);vec2 q=p*.55+vec2(uTime*.35,uTime*.22);float a=fbm(q,3),b=fbm(q+vec2(.35,0),3),c2=fbm(q+vec2(0,.35),3);vec3 n=normalize(vec3((a-b)*2.2*far,1.,(a-c2)*2.2*far));
     vec3 r=reflect(d,n);r.y=abs(r.y);float f=.03+.97*pow(1.-max(dot(-d,n),0.),5.);vec3 s=mix(vec3(.050,.062,.082),vec3(.07,.085,.115),smoothstep(0.,.5,r.y));float ry=atan(r.x,-r.z);s*=.6;s+=vec3(.55,.66,1.)*uBolt.x*(exp(-near(ry,uBolt.y)*3.)*.55+.03);c=vec3(.006,.011,.016)+s*f*.9;
     vec2 g=p*2.6,i=floor(g);float k=h2(i),ph=fract(uTime*1.3+k),rr=length(fract(g)-.5-(vec2(h2(i+3.),h2(i+7.))-.5)*.5);c+=vec3(.10,.12,.15)*smoothstep(.05,.0,abs(rr-ph*.35))*(1.-ph)*exp(-t*.16)*(.5+3.*uBolt.x);c=mix(vec3(.028,.034,.045)*(1.+uBolt.x*1.4),c,exp(-t*.013));}
   return c*mix(1.,3.4,uDay);}

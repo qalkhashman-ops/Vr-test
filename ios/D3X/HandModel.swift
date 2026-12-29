@@ -53,7 +53,7 @@ final class PinchSense {
         if t < 0 { t = now; rate = 0 } else { t = now; rate += (1 - exp(-dt * 40)) * ((gap - before) / dt - rate) }
         trough = min(trough, gap)
         if gap > trough + 0.22 {
-            if trough < 0.25 { let to = (trough + 0.050 - start).clamped(-0.03, 0.010); learned += (to - learned) * (to < learned ? 0.4 : 0.10) }
+            if trough < 0.25 { let to = (trough + 0.050 - start).clamped(-0.012, 0.012); learned += (to - learned) * (to < learned ? 0.4 : 0.10) }
             trough = gap
         }
         limit = start + learned
@@ -70,7 +70,7 @@ final class PinchSense {
             if gap >= high || gap > limit + 0.25 { high = max(high, gap); highAt = now }
             let ready = high > limit * 1.3 || (high > 0 && gap < high - 0.07 && high > low + 0.05)
             n = !ready ? 0 : gap < limit ? n + 1 : max(0, n - 1)
-            let calm = gap < limit + 0.006 && abs(rate) < 0.45 && high > gap + 0.22 && now - highAt < 0.7
+            let calm = gap < limit + 0.020 && abs(rate) < 0.45 && high > gap + 0.22 && now - highAt < 0.7
             still = calm ? still + dt : 0
             if n >= 2 || (n == 1 && gap < limit * 0.8) || still > 0.07 { on = true; n = 0; low = gap; still = 0 }
         }
@@ -88,10 +88,7 @@ final class HandTrack {
     private let near = OneEuro(1, 2.5)
     private var odd = 0
     let pinch = PinchSense()
-    /// 0: fingers as open as they were, 1: touching. Tells early that a click is coming.
-    private(set) var closing: Float = 0
-    private var held = V3(0, 0, 0), peak: Float = 0, far: [Float] = []
-    private var local = V3(0, 0, 0), hasLocal = false, t = -1.0
+    private var far: [Float] = [], t = -1.0
     private var size: Float = 0, measured = 0, tag: Float = 0, proof: Float = 0, up: Float = 0
     private(set) var depth: Float = 0.45
     var speed: Float { palm.speed }
@@ -106,7 +103,7 @@ final class HandTrack {
 
     func lost(_ forget: Bool) {
         palm.reset(); for i in 0..<21 { parts[i].reset() }
-        near.reset(); hasLocal = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; peak = 0; closing = 0; far = []; reach = [1.4, 1.4, 1.4, 1.4]
+        near.reset(); t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; far = []; reach = [1.4, 1.4, 1.4, 1.4]
         if forget { proof = 0; measured = 0 }
         pinch.lost(forget)
     }
@@ -134,15 +131,7 @@ final class HandTrack {
         odd = 0; palm.add(c, now)
         for i in 0..<21 { parts[i].add(p[i] - c, now) }
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2); t = now
-        let was = pinch.gap
         judge(x, y, m, ray, now, dt, start, loose, label, tips)
-        // How far the fingers have closed since they were last open. An open hand that is merely relaxed is forgotten again after a while.
-        if pinch.on { closing = 1; peak = pinch.gap } else { let fall = pinch.gap - was < -0.1 * dt; peak = max(pinch.gap, peak - dt * (fall ? 0.04 : 0.25)); let room = peak - pinch.limit; closing = room < 0.12 ? 0 : ((peak - pinch.gap) / room).clamped(0, 1) }
-        // The cursor floats just in front of the open fingertips. It hangs from the palm, and stays as it was from the moment the fingers begin to close, however slowly.
-        let calm = !pinch.on && closing < 0.12 && pinch.gap > pinch.limit * 1.7 && abs(pinch.gap - was) / dt < 0.9
-        let f = HandTrack.basis(p), mid = (p[4] + p[8]) / 2 - c, d = mid * (1 + HandTrack.ahead / max(simd_length(mid), 0.04)), first = !hasLocal
-        if first || calm { let g: Float = first ? 1 : 1 - exp(-dt * 3); hasLocal = true; local += (V3(simd_dot(d, f.c0), simd_dot(d, f.c1), simd_dot(d, f.c2)) - local) * g }
-        held += (f.rot(local) - held) * (first ? 1 : (1 - exp(-dt * 14)) * (1 - (closing / 0.35).clamped(0, 1)))
     }
     private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ start: Float, _ loose: Float, _ label: Int, _ tips: Bool) {
         measured = min(measured + 1, 60); size += (simd_length(m[9] - m[0]) - size) / Float(measured)
@@ -150,8 +139,9 @@ final class HandTrack {
         let zt = depth - (m[4].z + m[8].z) * 0.425
         let v = V3((x[4] - x[8]) * zt, (y[4] - y[8]) * zt, 0), along = simd_dot(v, ray)
         let flat = sqrt(max(simd_dot(v, v) - along * along, 0)) / palmLength
-        let deep = max(abs(simd_dot(m[4], ray) - simd_dot(m[8], ray)) / palmLength - 0.055, 0)
-        if tips { pinch.step(sqrt(flat * flat + deep * deep), now, palm.speed, start, loose) }
+        let deep = max(abs(simd_dot(m[4], ray) - simd_dot(m[8], ray)) / palmLength - 0.20, 0) * 0.6      // the picture decides whether fingers touch; the guessed depth only speaks up when it is far off
+        let curled = reach[0] < 1.08 && reach[1] < 1.08                                 // a fist is not a pinch
+        if tips { pinch.step(sqrt(flat * flat + deep * deep) + (curled && !pinch.on ? 0.3 : 0), now, palm.speed, start, loose) }
         let n = Geo.norm(simd_cross(m[5] - m[0], m[17] - m[0]))
         var bend: Float = 0; for f in [8, 12, 16, 20] { bend += simd_dot(m[f] - m[f - 3], n) / 4 }
         let bent = (bend / 0.03).clamped(-1, 1), k = max((abs(bent) - 0.25) / 0.75, 0)
@@ -172,8 +162,9 @@ final class HandTrack {
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
     func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.indices.map { c + parts[$0].at(now) } }
-    /// Direction from between the eyes to the cursor point.
-    func aim(_ now: Double) -> V3? { if t < 0 { return nil }; return Geo.norm(palm.at(now) + held) }
+    /// The cursor point: between thumb and finger, where they meet when they close. The thumb moves less, so it counts a little more. Nothing is added and nothing is held back.
+    func between(_ now: Double) -> V3? { if t < 0 { return nil }; let c = palm.at(now), a = parts[4].at(now), b = parts[8].at(now); return c + a * 0.56 + b * 0.44 }
+    func aim(_ now: Double) -> V3? { between(now).map { Geo.norm($0) } }
     /// Direction to the tip of the pointer finger, a touch ahead of it.
     func tip(_ now: Double) -> V3? { if t < 0 { return nil }; let a = parts[8].at(now), b = parts[7].at(now); return Geo.norm(palm.at(now) + a + (a - b) * 0.5) }
     func place(_ now: Double) -> V3? { t < 0 ? nil : palm.at(now) }

@@ -96,7 +96,7 @@ final class Render {
             let a = eye == 0 ? -outer : -inner, b = eye == 0 ? inner : outer
             view[eye] = [(a + b) / 2, (top - low) / 2, (b - a) / 2, (top + low) / 2]
         }
-        let poses = vr.pointers.map { $0.active && !$0.gaze ? $0.track.pose(now + lookAhead) ?? $0.demo : nil }
+        let poses = vr.pointers.map { p -> [V3]? in p.active && !p.gaze ? p.track.pose(now + lookAhead).map { js in js.map { $0 + p.shift } } ?? p.demo : nil }
         for eye in 0..<2 {
             let vw = view[eye], half: Float = cfg.mode == 1 ? 0 : (eye == 0 ? -1 : 1) * cfg.ipd / 2000, e = head.rot(V3(half, 0, 0))
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), envFbo[eye]); glViewport(0, 0, GLsizei(envN), GLsizei(envN * SH / SW)); glDisable(GLenum(GL_BLEND))
@@ -133,10 +133,12 @@ final class Render {
             mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
-                let d = p.cursorDist, at = p.show * d, size = d * (0.0155 - 0.0075 * p.grip)
-                dot.f("uRing", 0); dot.f("uAlpha", 1); dot.f("uGrip", p.grip); dot.f("uFill", p.dwell); dot.f3("uC", at); dot.f3("uR", r * size); dot.f3("uU", up * size); quad()
+                let d = p.cursorDist, at = p.show * d, g = p.grip, see: Float = p.over || p.gaze ? 1 : 0.45, ring = d * (0.0225 - 0.0115 * g), size = d * (0.0062 + 0.0030 * g)
+                // a ring as wide as the fingers are apart, with a dot in the middle. It closes as they close.
+                func put(_ kind: Float, _ alpha: Float, _ fill: Float, _ z: Float) { dot.f("uRing", kind); dot.f("uAlpha", alpha); dot.f("uGrip", 1); dot.f("uFill", fill); dot.f3("uC", at); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
+                put(1, 0.92 * see, 0, ring); put(0, see, 0, size); if p.dwell > 0.01 { put(0, see, p.dwell, d * 0.0155) }
                 let rip = Float((now - p.clickAt) / 0.28)
-                if rip >= 0 && rip <= 1 { let z = d * (0.010 + 0.026 * rip); dot.f("uRing", 1); dot.f("uAlpha", (1 - rip) * 0.8); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
+                if rip >= 0 && rip <= 1 { let z = d * (0.012 + 0.030 * rip); dot.f("uRing", 1); dot.f("uAlpha", (1 - rip) * 0.8); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
             }
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fb); glDisable(GLenum(GL_BLEND)); glClearColor(0, 0, 0, 1); glViewport(0, 0, GLsizei(w), GLsizei(h)); glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
@@ -152,7 +154,7 @@ final class Render {
     /// The hand is drawn in a plane that faces the eyes, so it keeps its shape anywhere in view.
     private func drawHand(_ js: [V3], _ head: M3, _ alpha: Float) {
         let mid = js.reduce(V3(0, 0, 0), +) / 21, real = simd_length(mid); if real < 0.05 { return }
-        let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), away = 1 / (0.72 / real.clamped(0.2, 0.9) + 0.28 / 1.4)
+        let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), away = 1 / (0.10 / real.clamped(0.2, 0.9) + 0.90 / 1.6)
         var p = [SIMD2<Float>](); for j in js { let d = simd_dot(j, f); if d < 0.05 { return }; p.append(SIMD2(simd_dot(j, r), simd_dot(j, v)) / d * away) }
         let s = max(simd_length(js[0] - js[9]), simd_length(js[5] - js[17]) * 1.35).clamped(0.05, 0.14) * away / real
         let m = (p[5] + p[9] + p[13] + p[17]) / 4, arm = p[0] + (p[0] - m) / max(simd_length(p[0] - m), 1e-4) * s * 0.3
