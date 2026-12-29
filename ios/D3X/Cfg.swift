@@ -1,0 +1,37 @@
+import UIKit
+
+/// Everything the user can tune. Saved on the phone.
+final class Cfg: ObservableObject {
+    static let it = Cfg()
+    private let d = UserDefaults.standard
+    @Published var env = 4, mode = 0, hand = 0
+    @Published var ipd: Float = 60, lens: Float = 42, curve: Float = 1, lift: Float = -3.3
+    @Published var pinch: Float = 1, start: Float = 0.185, dim: Float = 0.6, lookWait: Float = 2.5
+    @Published var light = false, lookType = true, twoHands = true, dwell = false
+    static let hands = ["Shadow", "Glass", "Outline", "Bones", "White"], rooms = ["Cinema", "Night loft", "Zen void", "Station", "Rainy cabin"]
+    private init() {
+        func f(_ k: String, _ v: Float) -> Float { d.object(forKey: k) == nil ? v : d.float(forKey: k) }
+        func b(_ k: String, _ v: Bool) -> Bool { d.object(forKey: k) == nil ? v : d.bool(forKey: k) }
+        env = Int(f("env", 4)); mode = Int(f("mode", 0)); hand = Int(f("hand", 0)); ipd = f("ipd", 60); lens = f("lens", 42); curve = f("curve", 1); lift = f("lift", -3.3)
+        pinch = f("pinch", 1); start = f("start", 0.185); dim = f("dim", 0.6); lookWait = f("lookWait", 2.5)
+        light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); HandTrack.names = f("names", 0.4)
+    }
+    func save() {
+        for (k, v) in [("env", Float(env)), ("mode", Float(mode)), ("hand", Float(hand)), ("ipd", ipd), ("lens", lens), ("curve", curve), ("lift", lift), ("pinch", pinch), ("start", start), ("dim", dim), ("lookWait", lookWait), ("names", HandTrack.names)] { d.set(v, forKey: k) }
+        for (k, v) in [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell)] { d.set(v, forKey: k) }
+    }
+    func standardLens() { ipd = 60; lens = 42; curve = 1; lift = -3.3; save() }
+
+    /// Real pixels per millimetre of this phone's screen, so both eye pictures come out the right size.
+    static var pxPerMm: Float {
+        let s = UIScreen.main.nativeBounds.size, ppi: Float
+        switch (Int(min(s.width, s.height)), Int(max(s.width, s.height))) {
+        case (1080, 2340): ppi = 476
+        case (828, 1792), (750, 1334), (640, 1136): ppi = 326
+        case (1125, 2436), (1242, 2688): ppi = 458
+        case (1080, 1920): ppi = 401
+        default: ppi = 460
+        }
+        return ppi / 25.4
+    }
+}

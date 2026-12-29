@@ -1,0 +1,82 @@
+import AVFoundation
+import MediaPipeTasksVision
+import QuartzCore
+
+/// Camera in, hands out. Pictures are read one at a time on their own thread; newer ones replace each other meanwhile, so the next one read is always fresh.
+final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int }
+    private let session = AVCaptureSession(), queue = DispatchQueue(label: "hands", qos: .userInteractive)
+    private var solo: HandLandmarker?, duo: HandLandmarker?, both = false, alone = 0, turn = 0, lastMs = 0
+    private(set) var tanX: Float = 1.2, tanY: Float = 0.9
+    let eyeToCamera = V3(-0.060, 0.022, -0.055)
+    var found: (([Seen], Double, Double) -> Void)?, failed: ((String) -> Void)?
+    var wantBoth = false, two = true, keep = false
+    var latest: CVPixelBuffer?
+    private(set) var rate = 0, delay = 0, work = 0, onGpu = false
+    private var frames = 0, delays = 0.0, works = 0.0, since = 0.0
+    var grace: Double { (4.5 / Double(max(rate, 1))).clamped(0.25, 0.5) }
+
+    func start() {
+        queue.async { [self] in
+            guard let model = Bundle.main.path(forResource: "hand_landmarker", ofType: "task") else { say("The hand model is missing"); return }
+            func make(_ n: Int, _ gpu: Bool) -> HandLandmarker? {
+                let o = HandLandmarkerOptions(); o.baseOptions.modelAssetPath = model; o.baseOptions.delegate = gpu ? .GPU : .CPU
+                o.runningMode = .video; o.numHands = n; o.minHandDetectionConfidence = 0.45; o.minHandPresenceConfidence = 0.45; o.minTrackingConfidence = 0.4
+                return try? HandLandmarker(options: o)
+            }
+            solo = make(1, true); onGpu = solo != nil; if solo == nil { solo = make(1, false) }
+            if two { duo = make(2, onGpu) }
+            if solo == nil { say("Hand tracking did not start") }
+            camera()
+        }
+    }
+    func stop() { queue.async { [self] in session.stopRunning(); solo = nil; duo = nil } }
+    private func say(_ s: String) { DispatchQueue.main.async { self.failed?(s) } }
+    private func camera() {
+        guard let dev = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back), let input = try? AVCaptureDeviceInput(device: dev) else { say("No camera found. Look at things and tap the screen to click."); return }
+        session.beginConfiguration(); session.sessionPreset = .inputPriority
+        if session.canAddInput(input) { session.addInput(input) }
+        // the whole height of the sensor, medium size, as many pictures a second as it can up to 60
+        func fps(_ f: AVCaptureDevice.Format) -> Double { min(60, f.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 30) }
+        let all = dev.formats.filter { let d = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return d.width * 3 == d.height * 4 && d.width >= 640 && d.width <= 2100 && CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange }
+        let best = all.max { a, b in
+            let fa = fps(a), fb = fps(b); if fa != fb { return fa < fb }
+            let wa = abs(Int(CMVideoFormatDescriptionGetDimensions(a.formatDescription).width) - 1100), wb = abs(Int(CMVideoFormatDescriptionGetDimensions(b.formatDescription).width) - 1100); return wa > wb
+        }
+        if let f = best, (try? dev.lockForConfiguration()) != nil {
+            dev.activeFormat = f; let t = CMTime(value: 1, timescale: CMTimeScale(fps(f))); dev.activeVideoMinFrameDuration = t; dev.activeVideoMaxFrameDuration = t
+            if dev.isGeometricDistortionCorrectionSupported { dev.isGeometricDistortionCorrectionEnabled = true }
+            dev.unlockForConfiguration()
+        } else { session.sessionPreset = .vga640x480 }
+        let out = AVCaptureVideoDataOutput(); out.alwaysDiscardsLateVideoFrames = true; out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]; out.setSampleBufferDelegate(self, queue: queue)
+        if session.canAddOutput(out) { session.addOutput(out) }
+        if let c = out.connection(with: .video) { if c.isVideoOrientationSupported { c.videoOrientation = .landscapeRight }; if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .off } }
+        session.commitConfiguration()
+        let f = dev.activeFormat, wide = dev.isGeometricDistortionCorrectionEnabled ? f.geometricDistortionCorrectedVideoFieldOfView : f.videoFieldOfView
+        tanX = tan((wide > 10 ? wide : 65) * .pi / 360).clamped(0.2, 2)
+        session.startRunning()
+    }
+    func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
+        guard let px = CMSampleBufferGetImageBuffer(s), let one = solo else { return }
+        let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px); tanY = tanX * (h < w ? Float(h) / Float(w) : 0.75)
+        let from = CACurrentMediaTime(); var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
+        if keep { DispatchQueue.main.async { self.latest = px } }
+        guard let pic = try? MPImage(pixelBuffer: px) else { return }
+        let ms = max(Int(taken * 1000), lastMs + 1); lastMs = ms
+        var r: HandLandmarkerResult?
+        if let d = duo, both { r = try? d.detect(videoFrame: pic, timestampInMilliseconds: ms); if (r?.landmarks.count ?? 0) < 2 { alone += 1; if alone > 20 { both = false; alone = 0 } } else { alone = 0 } }
+        else {
+            r = try? one.detect(videoFrame: pic, timestampInMilliseconds: ms); turn += 1
+            if let d = duo, r?.landmarks.count == 1, turn % (wantBoth ? 5 : 14) == 0, let q = try? d.detect(videoFrame: pic, timestampInMilliseconds: ms), q.landmarks.count == 2 { r = q; both = true; alone = 0 }
+        }
+        let now = CACurrentMediaTime(); frames += 1; delays += now - taken; works += now - from
+        if now - since > 1 { rate = Int((Double(frames) / (now - since)).rounded()); delay = Int(delays / Double(frames) * 1000); work = Int(works / Double(frames) * 1000); frames = 0; delays = 0; works = 0; since = now }
+        guard let g = r, !g.landmarks.isEmpty else { return }
+        var list: [Seen] = []; let tx = tanX, ty = tanY
+        for (n, lm) in g.landmarks.prefix(2).enumerated() where lm.count == 21 && n < g.worldLandmarks.count {
+            let name = n < g.handedness.count ? g.handedness[n].first?.categoryName : nil
+            list.append(Seen(x: lm.map { ($0.x - 0.5) * 2 * tx }, y: lm.map { (0.5 - $0.y) * 2 * ty }, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0))
+        }
+        DispatchQueue.main.async { self.found?(list, taken, now) }
+    }
+}

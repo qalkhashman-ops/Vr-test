@@ -1,0 +1,229 @@
+import AVFoundation
+import UIKit
+import CoreMotion
+import simd
+
+/// Seconds between drawing a picture and seeing it.
+let lookAhead = 0.03
+
+/// A hand, or the point straight ahead.
+final class Pointer {
+    let gaze: Bool, track = HandTrack()
+    var dir = V3(0, 0, -1), seen = -9.0, pinch = false, fresh = true, active = false, down = false, cursorDist: Float = 1.9, dwell: Float = 0
+    var menu = false, palmFor: Float = 0, sweeping = false, hush = false, born = 0, bornAt = -9.0, ratio: Float = 1, grip: Float = 0, clickAt = -9.0
+    let euro = DirEuro(3, 25); var wasPinched = false, freezeUntil = 0.0, anchor = V3(0, 0, -1), offYaw: Float = 0, offPitch: Float = 0
+    private var trail: [(Double, V3)] = []
+    var demo: [V3]?
+    var idle: Bool { menu || sweeping || hush }
+    init(_ gaze: Bool) { self.gaze = gaze }
+    func remember(_ now: Double) { trail.append((now, dir)); if trail.count > 40 { trail.removeFirst() } }
+    func before(_ t: Double) -> V3 { trail.last { $0.0 <= t }?.1 ?? dir }
+    func forget() { trail = []; euro.reset(); wasPinched = false; offYaw = 0; offPitch = 0 }
+}
+
+final class VRController: UIViewController {
+    let hands = Hands(), pointers = [Pointer(false), Pointer(false), Pointer(true)]
+    var panels: [Panel] = [], apps: Apps!, training = false
+    let webHost = UIView(); private let glView = GLView(); private var render: Render?, link: CADisplayLink?
+    private(set) var head = M3.id; private var raw: M3?, rawAt = 0.0, yaw0: Float = 0, centred = false, turning = V3(0, 0, 0), past: [(Double, M3)] = []
+    private let motion = CMMotionManager(); private var button = false, lastFrame = 0.0, bright: CGFloat = 0.5
+    var fps: Int { render?.fps ?? 0 }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscapeRight }
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+
+    override func viewDidLoad() {
+        super.viewDidLoad(); view.backgroundColor = .black
+        webHost.isUserInteractionEnabled = false; view.addSubview(webHost); view.addSubview(glView)
+        render = Render(glView); apps = Apps(self); apps.start()
+        hands.two = Cfg.it.twoHands; hands.failed = { [weak self] in self?.apps.say($0) }; hands.found = { [weak self] in self?.accept($0, $1, $2) }
+        AVCaptureDevice.requestAccess(for: .video) { ok in DispatchQueue.main.async { if ok { self.hands.start() } else { self.apps.say("No camera permission. Look at things and tap the screen to click.") } } }
+        if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 0.01; motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: .main) { [weak self] m, _ in if let m = m { self?.turned(m) } } }
+        for n in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] { NotificationCenter.default.addObserver(self, selector: #selector(rest), name: n, object: nil) }
+        NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.didBecomeActiveNotification, object: nil)
+        Demo.begin(self)
+    }
+    override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); webHost.frame = view.bounds; glView.frame = view.bounds; glView.contentScaleFactor = UIScreen.main.nativeScale; render?.resize() }
+    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); UIApplication.shared.isIdleTimerDisabled = true; bright = UIScreen.main.brightness; UIScreen.main.brightness = 1; wake() }
+    @objc private func wake() { if link != nil || view.window == nil { return }; lastFrame = CACurrentMediaTime(); link = CADisplayLink(target: self, selector: #selector(frame)); link!.preferredFramesPerSecond = 60; link!.add(to: .main, forMode: .common) }
+    @objc private func rest() { link?.invalidate(); link = nil; release(true); Cfg.it.save(); apps.remember() }
+    func leave() {
+        rest(); hands.stop(); motion.stopDeviceMotionUpdates(); UIApplication.shared.isIdleTimerDisabled = false; UIScreen.main.brightness = bright; NotificationCenter.default.removeObserver(self)
+        panels.forEach { $0.web?.close() }; dismiss(animated: true)
+    }
+    override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { button = true }
+    override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { button = false }
+    override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { button = false }
+
+    // ---------- head ----------
+    var headSoon: M3 { Geo.turn(head, turning, Float(lookAhead)) }
+    private func turned(_ m: CMDeviceMotion) {
+        let q = m.attitude.rotationMatrix
+        var s = M3(x: V3(Float(q.m11), Float(q.m12), Float(q.m13)), y: V3(Float(q.m21), Float(q.m22), Float(q.m23)), z: V3(Float(q.m31), Float(q.m32), Float(q.m33)))
+        // We need the matrix that takes phone directions to room directions. Its last row is "up", which gravity confirms.
+        let g = V3(Float(m.gravity.x), Float(m.gravity.y), Float(m.gravity.z)); if simd_length(g + s.t.z) < simd_length(g + s.z) { s = s.t }
+        // The phone lies on its side with its top to the left.
+        func side(_ r: V3) -> V3 { V3(-r.y, r.x, r.z) }
+        let r = M3(x: side(s.x), y: side(s.z), z: -side(s.y)), gap = Float(m.timestamp - rawAt)
+        if let o = raw { if gap > 0.001 && gap < 0.05 { let w = Geo.spin(o, r, gap); turning += (w - turning) * (1 - exp(-gap * 90)) } else if gap >= 0.05 { turning = .zero } }
+        raw = r; rawAt = m.timestamp; if !centred { yaw0 = Geo.yawOf(r); centred = true }
+        head = Geo.ry(-yaw0) * r; past.append((m.timestamp, head)); if past.count > 120 { past.removeFirst(20) }
+    }
+    private func headAt(_ t: Double) -> M3 { past.last { $0.0 <= t }?.1 ?? head }
+    func recenter() { if let r = raw { yaw0 = Geo.yawOf(r); head = Geo.ry(-yaw0) * r }; apps.unsweep() }
+
+    // ---------- hands ----------
+    private func accept(_ list: [Hands.Seen], _ taken: Double, _ now: Double) {
+        let head = headAt(taken), cfg = Cfg.it, cam = cfg.mode == 2 ? V3(0, 0, 0) : hands.eyeToCamera; var used = [false, false], other: V3?
+        for s in list {
+            let here = Geo.norm(head.rot(V3(s.x[9], s.y[9], -1))); if let o = other, simd_dot(here, o) > 0.9965 { continue }; other = here
+            func match(_ i: Int) -> Float { let p = pointers[i]; if !p.active || used[i] { return -2 }; guard let a = p.track.place(taken) else { return -2 }; return simd_dot(Geo.norm(a), here) }
+            let a = match(0), b = match(1); let k: Int
+            if a >= b && a > 0.85 { k = 0 } else if b > 0.85 { k = 1 } else if let f = [0, 1].first(where: { !used[$0] && !pointers[$0].active }) ?? [0, 1].first(where: { !used[$0] }) { k = f } else { continue }
+            used[k] = true; let p = pointers[k], new = now - p.seen >= hands.grace
+            if new { if now - p.bornAt > 0.2 { p.born = 0 }; p.bornAt = now; p.born += 1; if p.born == 1 { p.track.lost(now - p.seen > 1); p.fresh = true } }
+            p.track.add(s.x, s.y, s.w, head, cam, taken, cfg.start * cfg.pinch, 1, s.label)
+            if new && p.born < 2 { continue }
+            p.ratio = p.track.pinch.gap; p.pinch = p.track.pinch.on; p.seen = now
+        }
+    }
+
+    // ---------- every frame ----------
+    private enum Grab { case none, touch, move, resize }
+    private var grab = Grab.none, owner: Pointer?, target: Panel?, gx: CGFloat = 0, gy: CGFloat = 0, offYaw: Float = 0, offPitch: Float = 0, slipped = false, slipX: CGFloat = 0, slipY: CGFloat = 0, dwellAt = V3(0, 0, -1), dwellT: Float = 0
+    typealias Hit = (p: Panel, x: CGFloat, y: CGFloat, d: Float)
+    func panelAt(_ d: V3) -> Hit? {
+        let l = panels.reversed().filter { $0.visible && !$0.dead && !$0.headLocked }
+        for p in l { if let h = p.hit(d) { return (p, h.0, h.1, h.2) } }
+        for p in l { if let h = p.hit(d, margin: 0.035 * p.dist / 1.9) { return (p, h.0, h.1, h.2) } }
+        return nil
+    }
+    /// Magnetic aim: near a button the cursor is drawn onto it.
+    private func assist(_ d: V3) -> V3 {
+        guard let h = panelAt(d) else { return d }
+        let p = h.p, reach = CGFloat(0.040 * p.dist / (p.width / Float(p.pw))); var best = reach, bx: CGFloat = 0, by: CGFloat = 0
+        for t in p.targets { let ix = min(12, t.width / 4), iy = min(12, t.height / 4), x = h.x.clamped(t.minX + ix, t.maxX - ix), y = h.y.clamped(t.minY + iy, t.maxY - iy), far = hypot(h.x - x, h.y - y)
+            if far < best { best = far; bx = t.width < 260 ? x + (t.midX - x) * 0.35 : x; by = t.height < 260 ? y + (t.midY - y) * 0.35 : y } }
+        if best >= reach { return d }
+        let e = ((reach - best) / (reach * 0.6)).clamped(0, 1), k = e * e * (3 - 2 * e)
+        return p.dirTo(h.x + (bx - h.x) * k, h.y + (by - h.y) * k)
+    }
+
+    @objc private func frame() {
+        let now = CACurrentMediaTime(), dt = Float((now - lastFrame).clamped(0.001, 0.1)); lastFrame = now
+        let cfg = Cfg.it, gaze = pointers[2]; var anyHand = false; hands.keep = cfg.mode == 2
+        Demo.step(self, now)
+        for p in pointers.prefix(2) {
+            p.active = now - p.seen < hands.grace
+            if !p.active { p.pinch = false; p.menu = false; p.sweeping = false; p.hush = false; p.palmFor = 0; p.dwell = 0; p.forget(); p.grip = 0; continue }
+            anyHand = true; if p.fresh { p.forget(); p.fresh = false }
+            guard let aim = p.track.aim(now + lookAhead) else { continue }
+            let s = p.euro.step(aim, now), pinch = p.pinch
+            if pinch && !p.wasPinched { p.anchor = p.before(now - 0.06 - (Double(hands.delay) / 1000).clamped(0.02, 0.15)); p.freezeUntil = now + 0.12 }
+            if pinch && now < p.freezeUntil { p.dir = p.anchor; p.offYaw = Geo.wrap(Geo.rayYaw(p.anchor) - Geo.rayYaw(s)); p.offPitch = Geo.rayPitch(p.anchor) - Geo.rayPitch(s) }
+            else {
+                if !pinch { let f = exp(-dt * 10); p.offYaw *= f; p.offPitch *= f }
+                p.dir = Geo.dirOf(Geo.rayYaw(s) + p.offYaw, (Geo.rayPitch(s) + p.offPitch).clamped(-1.5, 1.5)); if !pinch { p.dir = assist(p.dir); p.remember(now) }
+            }
+            p.wasPinched = pinch
+            // The palm must be held up on purpose for most of a second. The dot fills like a clock meanwhile.
+            let free = !training && owner == nil && !apps.wheelOpen
+            p.palmFor = p.track.palmShown && free ? p.palmFor + dt : max(0, p.palmFor - dt * 3)
+            p.dwell = free && p.palmFor > 0.15 ? ((p.palmFor - 0.15) / (palmHold - 0.15)).clamped(0, 1) : 0
+            if p.menu && (p.track.facing < 0.3 || p.pinch || !apps.wheelOpen) { p.menu = false }
+            let a = p.track.pinch.limit, g: Float = p.down ? 1 : (1 - (p.ratio - a) / (a * 1.6)).clamped(0, 0.85); p.grip += (g - p.grip) * (1 - exp(-dt * 22))
+        }
+        carry(dt, now); palmMenu(dt, now)
+        // While the keyboard is open the head does the typing and hands leave the keys alone.
+        let typing = apps.typing && !training; gaze.dir = headSoon.rot(V3(0, 0, -1)); var look: Hit?
+        if typing && owner == nil, let h = panelAt(gaze.dir), apps.isKeys(h.p) { look = h }
+        gaze.active = !anyHand || owner === gaze || typing; if owner !== gaze && look == nil { gaze.dir = assist(gaze.dir) }
+        for p in pointers.prefix(2) { p.hush = typing && p.active && owner !== p && apps.isKeys(panelAt(p.dir)?.p) }
+        if let l = look { apps.lookKeys(dt, l.x, l.y) } else { apps.lookAway() }
+        gaze.grip += ((gaze.down || look != nil ? 1 : 0) - gaze.grip) * (1 - exp(-dt * 22))
+        var hp: Panel?, hs = -1
+        for p in pointers where p.active && !p.idle {
+            var h: Hit?; if p === owner && grab != .none { if let t = target, let q = t.hit(p.dir, clamp: true) { h = (t, q.0, q.1, q.2) } } else { h = panelAt(p.dir) }
+            p.cursorDist = h?.d ?? 1.9
+            if let h = h, !(p.gaze && anyHand && look == nil) { hp = h.p; hs = h.p.slices > 1 ? Int(h.x) / (h.p.pw / h.p.slices) : -1; h.p.hotX = Float(h.x) / Float(h.p.pw); h.p.hotY = 1 - Float(h.y) / Float(h.p.ph) }
+        }
+        for p in panels {
+            p.animate(dt, grabbed: p === target && (grab == .move || grab == .resize) || sweep.on && apps.carried(p), hovered: p === hp, slice: p === hp ? hs : -1)
+            if p.closing && p.pop.x < 0.04 { p.dead = true; p.web?.close(); p.onClose?(); render?.forget(p); p.build = nil; p.items = []; p.typing = nil }
+        }
+        panels.removeAll { $0.dead }
+        apps.hover(hp, now)
+        let main = pointers.first { !$0.gaze && $0.active && !$0.menu && !$0.sweeping } ?? gaze
+        for p in pointers {
+            let want = p.active && !p.menu && !p.sweeping && (p.gaze ? button && (p === main || p === owner) : (p.pinch && !training) || (button && p === main))
+            if want && !p.down && owner == nil { p.down = true; press(p, now) } else if p.down && !want && p === owner { p.down = false; release(false) } else if !want { p.down = false }
+        }
+        if let o = owner { drag(o) }
+        if cfg.dwell && gaze.active && owner == nil && look == nil && !(typing && anyHand) {
+            if simd_dot(gaze.dir, dwellAt) < 0.9994 { dwellAt = gaze.dir; dwellT = 0 } else if dwellT >= 0 && panelAt(gaze.dir) != nil { dwellT += dt / 1.5; if dwellT >= 1 { dwellT = -1; press(gaze, now); release(false) } }
+            gaze.dwell = ((dwellT - 0.2) / 0.8).clamped(0, 1)
+        } else { gaze.dwell = 0 }
+        render?.draw(self, now)
+    }
+    private func press(_ p: Pointer, _ now: Double) {
+        owner = p; grab = .none; target = nil; p.clickAt = now
+        if !p.gaze && apps.typing { let o = panelAt(p.dir)?.p; if o == nil || apps.isKeys(o) { apps.pressLooked(); return } }
+        guard let h = panelAt(p.dir) else { return }
+        let t = h.p; target = t; gx = h.x; gy = h.y; slipped = false
+        if t.chrome {
+            apps.focus(t)
+            if gx > CGFloat(t.pw) - t.grip && gy > CGFloat(t.ph) - t.grip { grab = .resize; return }
+            if gy < t.bar && gx < CGFloat(t.pw) - t.btn * 3 { if !t.pinned { grab = .move; offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir) }; return }
+        }
+        grab = .touch; t.down(gx, gy)
+    }
+    private func drag(_ p: Pointer) {
+        guard let t = target else { return }; if t.dead || t.closing { release(true); return }
+        switch grab {
+        case .touch:
+            guard let h = t.hit(p.dir, clamp: true) else { return }
+            if !slipped && hypot(h.0 - gx, h.1 - gy) > CGFloat(0.022 * t.dist / (t.width / Float(t.pw))) { slipped = true; slipX = h.0 - gx; slipY = h.1 - gy }
+            if slipped { gx = h.0 - slipX; gy = h.1 - slipY; t.move(gx, gy) }
+        case .move: t.goalYaw = Geo.wrap(Geo.rayYaw(p.dir) + offYaw); t.goalPitch = (Geo.rayPitch(p.dir) + offPitch).clamped(-1, 1.2); apps.placeKeyboard()
+        case .resize: let q = t.quads[0]; if let h = q.hit(p.dir) { t.goalWidth = (abs(h.x) * q.hw * 2 + 0.02).clamped(0.6, 4.5) }
+        case .none: break
+        }
+    }
+    private func release(_ cancel: Bool) { if grab == .touch, let t = target, !t.dead { t.up(gx, gy, cancel: cancel) }; owner?.down = false; owner = nil; target = nil; grab = .none }
+
+    // ---------- two fingers up: carry every window ----------
+    private let sweep = Sweep(), steady = DirEuro(2, 22); private var sweeper: Pointer?
+    private func carry(_ dt: Float, _ now: Double) {
+        let h = sweep.on ? sweeper : pointers.first { !$0.gaze && $0.active && $0.track.twoUp }
+        let at = h?.active == true ? h!.track.place(now + lookAhead) : nil
+        let ok = at != nil && h!.track.twoUp && !training && (sweep.on || owner == nil && !h!.menu)
+        if h !== sweeper { steady.reset() }; sweeper = h
+        let d = at.map { steady.step(Geo.norm($0), now) } ?? V3(0, 0, -1), was = sweep.on
+        if let m = sweep.step(dt, ok, Geo.rayYaw(d), Geo.rayPitch(d), apps.anchor) { apps.shiftAll(m.0, m.1) }
+        if sweep.on && !was { apps.closeWheel(); tick() }
+        for p in pointers.prefix(2) { p.sweeping = sweep.on && p === h; if !sweep.on && ok && p === h && sweep.progress > 0.25 { p.dwell = sweep.progress } }
+        if !sweep.on && !ok { sweeper = nil }
+    }
+    private let buzz = UIImpactFeedbackGenerator(style: .light)
+    func tick() { buzz.impactOccurred() }
+
+    // ---------- the ring that opens beside an open palm ----------
+    private let palmHold: Float = 0.8; private var linger: Float = 0, beside: Float = 1
+    private func palmMenu(_ dt: Float, _ now: Double) {
+        let open = apps.wheelOpen; hands.wantBoth = open
+        let h = pointers.first { !$0.gaze && $0.active && (open ? $0.menu || $0.track.palmShown && panelAt($0.dir)?.p !== apps.wheel : $0.palmFor > palmHold) }
+        if open { h?.menu = true }
+        func put(_ h: Pointer, _ snap: Bool) { guard let d = h.track.place(now) else { return }; let n = Geo.norm(d), y = Geo.wrap(Geo.rayYaw(n) + beside * 0.47), p = (Geo.rayPitch(n) + 0.07).clamped(-0.7, 0.8); let w = apps.wheel; if snap || abs(Geo.wrap(w.goalYaw - y)) + abs(w.goalPitch - p) > 0.05 { w.place(y, p, 0.95, snap: snap) } }
+        if !open {
+            if let h = h, !training, owner == nil { h.menu = true; h.palmFor = 0; h.dwell = 0; beside = Geo.wrap(Geo.rayYaw(h.track.place(now) ?? h.dir) - Geo.yawOf(head)) >= 0 ? -1 : 1; put(h, true); apps.openWheel(); linger = 1; tick() }
+            return
+        }
+        let used = pointers.contains { $0.active && !$0.menu && panelAt($0.dir)?.p === apps.wheel }
+        if let h = h { linger = Cfg.it.twoHands ? 1.6 : 6; if !used { put(h, false) } } else if used { linger = max(linger, 1.2) } else { linger -= dt }
+        if linger <= 0 { apps.closeWheel() }
+    }
+    func close(_ p: Panel) { if target === p { target = nil; grab = .none }; p.closing = true; p.visible = false }
+    func raise(_ p: Panel) { if panels.last !== p { panels.removeAll { $0 === p }; panels.append(p) } }
+}

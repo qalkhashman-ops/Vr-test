@@ -1,0 +1,5 @@
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/Pods
+ios/Podfile.lock
+ios/D3X/hand_landmarker.task

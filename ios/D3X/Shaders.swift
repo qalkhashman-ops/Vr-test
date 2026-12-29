@@ -1,0 +1,81 @@
+// Made from the Android app's shaders, so both apps look the same.
+enum GLSL {
+static let QUAD_VS = #"""
+#version 300 es
+uniform mat3 uRot; uniform vec3 uEye,uC,uR,uU; uniform vec4 uView; uniform vec2 uSlice,uGrow; uniform mat4 uST; out vec2 vP,vUv;
+void main(){ vP=vec2(float(gl_VertexID&1)*2.-1.,float(gl_VertexID>>1)*2.-1.)*uGrow;
+ vec3 p=transpose(uRot)*(uC+uR*vP.x+uU*vP.y-uEye); gl_Position=vec4((p.xy+uView.xy*p.z)/uView.zw,0.,-p.z);
+ vUv=(uST*vec4(uSlice.x+(vP.x*.5+.5)*uSlice.y,vP.y*.5+.5,0.,1.)).xy; }
+"""#
+static let PANEL_FS = #"""
+#version 300 es
+precision highp float; in vec2 vP,vUv; out vec4 o; uniform sampler2D uTex; uniform sampler2D uRoom; uniform vec2 uHalf,uHot; uniform float uRad,uHover,uHeld,uTime,uAlpha,uPlate,uPlain,uFar,uDay; uniform vec2 uSize,uBend; uniform float uLite; uniform vec4 uSolid[24]; uniform int uSolids;
+vec3 room(vec2 s){ vec3 c=textureLod(uRoom,s,2.2).rgb*.24; vec2 r=4.6/uSize; for(int i=0;i<4;i++){ float a=float(i)*1.5708+.3; c+=textureLod(uRoom,s+vec2(cos(a),sin(a))*r*1.4,2.7).rgb*.19; } return c; }
+void main(){ vec3 ink=vec3(1.-uDay*.96); vec3 c=vec3(0.);
+ if(uPlate<.5){ vec2 dx=dFdx(vUv)*.25,dy=dFdy(vUv)*.25; c=(texture(uTex,vUv+dx+dy).rgb+texture(uTex,vUv+dx-dy).rgb+texture(uTex,vUv-dx+dy).rgb+texture(uTex,vUv-dx-dy).rgb)*.25; }
+ float v=max(c.r,max(c.g,c.b));
+ if(uPlain>.5){ float k=length(vP*uHalf)/uHalf.y; float halo=.16*uHover*(1.-smoothstep(.70,.74,k)); float a=max(v,halo)*step(max(abs(vP.x),abs(vP.y)),1.)*uAlpha; o=vec4(ink*a,a); return; }
+ vec2 q=abs(vP)*uHalf-uHalf+uRad; float m=max(q.x,q.y); float d=length(max(q,0.))+min(m,0.)-uRad; float f=fwidth(d)+1e-5; float a=1.-smoothstep(-f*1.5,0.,d);
+ vec2 n=(m>0.?normalize(max(q,0.)+1e-6):q.x>q.y?vec2(1,0):vec2(0,1))*sign(vP+1e-6);
+ float b=clamp(1.+d/(.075*uFar),0.,1.); float bend=b*b*b; vec2 s=gl_FragCoord.xy/uSize-n*bend*.075*uBend;
+ vec3 g=uLite>.5?textureLod(uRoom,s,3.).rgb:room(s); if(bend>.02&&uLite<.5){ g.r=mix(g.r,textureLod(uRoom,s-n*bend*.008*uBend,2.).r,.7); g.b=mix(g.b,textureLod(uRoom,s+n*bend*.008*uBend,2.).b,.7); }
+ float lum=dot(g,vec3(.3,.6,.1)); g=mix(g,vec3(lum)*vec3(1.08,.98,.88),.35*smoothstep(.35,.9,lum))/(1.+(.60-.45*uDay)*max(lum-.35,0.));
+ g=mix(g*.86+.055,g*.42+.55,uDay); g+=.05*smoothstep(-.4,1.,vP.y)*(1.-uDay)+.10*bend;
+ vec2 h=(vP*.5+.5-uHot)*uHalf*2./uFar; g+=.09*uHover*exp(-dot(h,h)*30.);
+ float solid=0.; vec2 at=vP*uHalf; for(int i=0;i<uSolids;i++){ vec4 z=uSolid[i]; vec2 w=abs(at-z.xy*uHalf)-z.zw*uHalf+.014*uFar; float e=length(max(w,0.))+min(max(w.x,w.y),0.)-.014*uFar; solid=max(solid,1.-smoothstep(-f,0.,e)); }
+ c=mix(mix(g,ink,v),c,solid);
+ float lit=.42+.58*pow(abs(dot(n,normalize(vec2(-.55,.83)))),1.5); float pulse=uHeld*(.30+.18*sin(uTime*5.)); float str=lit*(.62+.38*uHover)+pulse;
+ float e=d/uFar; float rim=exp(-pow((e+.0022)/.0021,2.)); c=mix(c,vec3(1.),clamp(rim*str,0.,1.)*(1.-solid*.5));
+ float glow=(.05+.16*uHover+pulse*.6)*exp(-max(e,0.)*48.)*(1.-a);
+ o=vec4(c*a+vec3(glow),a)*uAlpha; }
+"""#
+static let HAND_FS = #"""
+#version 300 es
+precision highp float; in vec2 vP,vUv; out vec4 o; uniform vec2 uPt[21]; uniform vec2 uHalf; uniform float uS,uAlpha; uniform int uStyle;
+float seg(vec2 p,vec2 a,vec2 b,float r,float s){ vec2 v=b-a; float h=clamp(dot(p-a,v)/max(dot(v,v),1e-8),0.,1.); return length(p-a-v*h)-mix(r,s,h); }
+float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+void main(){ vec2 p=vP*uHalf; float s=uS; vec2 w[7]=vec2[7](uPt[0],uPt[1],uPt[2],uPt[5],uPt[9],uPt[13],uPt[17]);
+ float d=dot(p-w[0],p-w[0]),g=1.; for(int i=0,j=6;i<7;j=i,i++){ vec2 e=w[j]-w[i],v=p-w[i]; vec2 b=v-e*clamp(dot(v,e)/max(dot(e,e),1e-8),0.,1.); d=min(d,dot(b,b)); bvec3 c=bvec3(p.y>=w[i].y,p.y<w[j].y,e.x*v.y>e.y*v.x); if(all(c)||all(not(c)))g*=-1.; }
+ float palm=g*sqrt(d)-.105*s;
+ vec2 mid=(uPt[5]+uPt[9]+uPt[13]+uPt[17])*.25,arm=normalize(uPt[0]-mid+1e-6); 
+ palm=smin(palm,length(p-uPt[0]+arm*.06*s)-.215*s,.20*s);
+ float all_=palm,inner=0.,bone=1e3,knot=1e3;
+ if(uStyle==3){ bone=min(min(seg(p,uPt[0],uPt[1],0.,0.),seg(p,uPt[0],uPt[5],0.,0.)),min(seg(p,uPt[0],uPt[17],0.,0.),min(seg(p,uPt[5],uPt[9],0.,0.),min(seg(p,uPt[9],uPt[13],0.,0.),seg(p,uPt[13],uPt[17],0.,0.))))); for(int i=0;i<21;i++)knot=min(knot,length(p-uPt[i])); }
+ for(int f=0;f<5;f++){ int b=1+f*4; float r=(f==0?.140:f==4?.098:.118)*s; vec2 A=uPt[b],B=uPt[b+1],C=uPt[b+2],D=uPt[b+3];
+  float tip=min(seg(p,B,C,r*.97,r*.88),seg(p,C,D,r*.88,r*.74)); float x=smin(seg(p,A,B,r*1.12,r*.97),tip,.03*s);
+  inner=max(inner,exp(-pow(tip/(.018*s),2.))*smoothstep(.12*s,.32*s,distance(p,B))*step(palm,-.03*s));
+  if(uStyle==3)bone=min(bone,min(seg(p,A,B,0.,0.),min(seg(p,B,C,0.,0.),seg(p,C,D,0.,0.))));
+  all_=min(all_,smin(palm,x,.10*s)); }
+ float aa=fwidth(all_)+1e-6; float in_=1.-smoothstep(-aa,aa,all_); float rim=smoothstep(-.030*s,-.010*s,all_)*in_; float along=dot(p-uPt[0],arm);
+ float fade=1.-smoothstep(-.02*s,.20*s,along); vec3 body=mix(vec3(.150,.128,.120),vec3(.225,.195,.182),smoothstep(-.26*s,0.,all_)); 
+ float hl=max(rim*.78,inner*.28); float soft=exp(-max(all_,0.)/(.02*s))*.20*(1.-in_);
+ vec3 c=mix(body,vec3(.80,.76,.73),hl); float al=max(in_*mix(.80,.92,hl),soft)*fade; if(in_<=.01)c=vec3(.80,.76,.73);
+ if(uStyle==1){ float e=smoothstep(-.20*s,0.,all_); float shine=smoothstep(.55,1.,dot(normalize(p-mid+1e-5),vec2(-.55,.83)))*smoothstep(-.10*s,-.02*s,all_); c=vec3(.93,.96,1.); al=in_*clamp(.10+.26*e*e+.85*rim+.25*inner+.30*shine,0.,1.)*fade+exp(-max(all_,0.)/(.03*s))*.18*(1.-in_)*fade; }
+ else if(uStyle==2){ float l=max(rim,inner*.55); c=vec3(1.); float dark=exp(-pow(all_/(.05*s),2.))*.35; al=max(l,dark)*fade; c=mix(vec3(0.),vec3(1.),l/max(al,1e-3)*fade); }
+ else if(uStyle==3){ float f2=fwidth(bone)*1.2+1e-6; float a1=1.-smoothstep(.020*s,.020*s+f2,bone),a2=1.-smoothstep(.052*s,.052*s+f2,knot),k=max(a1,a2); float sh=max(1.-smoothstep(.0,.055*s,bone-.02*s),1.-smoothstep(.0,.055*s,knot-.052*s))*.45; c=vec3(mix(.86,1.,a2)*k/max(max(k,sh),1e-3)); al=max(k*.96,sh); }
+ else if(uStyle==4){ float h=sqrt(clamp(-all_/(.12*s),0.,1.)); c=mix(vec3(.50,.51,.54),vec3(.95,.95,.96),h)-inner*.22; al=in_*.97*fade; }
+ o=vec4(c,al*uAlpha); }
+"""#
+static let COPY_FS = #"""
+#version 300 es
+precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,vP*.5+.5).rgb,1.); }
+"""#
+static let DOT_FS = #"""
+#version 300 es
+precision highp float; in vec2 vP,vUv; out vec4 o; uniform float uRing,uAlpha,uFill,uGrip;
+void main(){ float r=length(vP),f=fwidth(r)*1.5+1e-4,disc=1.-smoothstep(1.-f,1.,r);
+ if(uRing>.5){ o=vec4(vec3(1.),disc*smoothstep(.86-f,.86,r)*uAlpha); return; }
+ float edge=smoothstep(.80-f,.80,r); float a=atan(vP.x,vP.y)/6.2832; a=a<0.?a+1.:a; float pie=step(a,uFill)*edge*step(.001,uFill);
+ vec3 c=mix(vec3(.60+.32*uGrip)+.10*vP.y,vec3(.07),edge); c=mix(c,vec3(1.),pie); o=vec4(c,disc*mix(.62+.3*uGrip,.88,edge)*uAlpha); }
+"""#
+static let FULL_VS = #"""
+#version 300 es
+out vec2 vP; void main(){ vec2 p=vec2(float(gl_VertexID&1)*4.-1.,float(gl_VertexID>>1)*4.-1.); vP=p; gl_Position=vec4(p,0.,1.); }
+"""#
+static let LENS_FS = #"""
+#version 300 es
+precision highp float; out vec4 o; uniform sampler2D uTex; uniform vec2 uMid,uScale,uK; uniform vec4 uView;
+void main(){ vec2 p=(gl_FragCoord.xy-uMid)*uScale; float r=dot(p,p); vec2 q=(p*(1.+uK.x*r+uK.y*r*r)-uView.xy)/uView.zw; vec2 f=fwidth(q)*1.5,e=smoothstep(vec2(0.),f,1.-abs(q)); float m=e.x*e.y;
+ o=vec4(m>0.?texture(uTex,q*.5+.5).rgb*m:vec3(0.),1.); }
+"""#
+}

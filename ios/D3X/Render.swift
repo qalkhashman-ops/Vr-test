@@ -1,0 +1,156 @@
+import UIKit
+import OpenGLES
+import simd
+
+final class GLView: UIView { override class var layerClass: AnyClass { CAEAGLLayer.self } }
+
+final class Prog {
+    let id: GLuint; private var loc: [String: GLint] = [:]
+    init(_ vs: String, _ fs: String) {
+        id = glCreateProgram()
+        for (type, src) in [(GL_VERTEX_SHADER, vs), (GL_FRAGMENT_SHADER, fs)] {
+            let s = glCreateShader(GLenum(type)); src.withCString { p in var q: UnsafePointer<GLchar>? = p; glShaderSource(s, 1, &q, nil) }; glCompileShader(s)
+            var ok: GLint = 0; glGetShaderiv(s, GLenum(GL_COMPILE_STATUS), &ok)
+            if ok == 0 { var log = [GLchar](repeating: 0, count: 2048); glGetShaderInfoLog(s, 2048, nil, &log); NSLog("D3X shader problem: %@", String(cString: log)) }
+            glAttachShader(id, s)
+        }
+        glLinkProgram(id)
+    }
+    func u(_ n: String) -> GLint { if let l = loc[n] { return l }; let l = glGetUniformLocation(id, n); loc[n] = l; return l }
+    func f(_ n: String, _ v: Float) { glUniform1f(u(n), v) }
+    func i(_ n: String, _ v: Int) { glUniform1i(u(n), GLint(v)) }
+    func f2(_ n: String, _ a: Float, _ b: Float) { glUniform2f(u(n), a, b) }
+    func f3(_ n: String, _ v: V3) { glUniform3f(u(n), v.x, v.y, v.z) }
+    func f4(_ n: String, _ v: [Float]) { glUniform4f(u(n), v[0], v[1], v[2], v[3]) }
+    func use() { glUseProgram(id) }
+}
+
+/// Draws the room, windows, hands and cursors for both eyes, then bends both pictures for the headset's lenses.
+final class Render {
+    let ctx: EAGLContext; private let layer: CAEAGLLayer
+    private var fb: GLuint = 0, rb: GLuint = 0, w = 1, h = 1
+    private let SW = 1600, SH = 1312; private var envN = 1000
+    private let env: Prog, panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
+    private var envTex: [GLuint] = [0, 0], envFbo: [GLuint] = [0, 0], eyeTex: [GLuint] = [0, 0], eyeFbo: [GLuint] = [0, 0], camTex: GLuint = 0
+    private var view: [[Float]] = [[0, 0, 1, 1], [0, 0, 1, 1]]
+    private var shown = -1, before = -1, fadeFrom = 0.0, day: Float = -1; private let start = CACurrentMediaTime()
+    private let straight: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], flipped: [Float] = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1]
+    private(set) var fps = 0; private var fpsT = 0.0, fpsN = 0, slow = 0
+
+    init?(_ v: GLView) {
+        guard let c = EAGLContext(api: .openGLES3) else { return nil }
+        ctx = c; layer = v.layer as! CAEAGLLayer; layer.isOpaque = true; layer.contentsScale = UIScreen.main.nativeScale; layer.drawableProperties = [kEAGLDrawablePropertyRetainedBacking: false, kEAGLDrawablePropertyColorFormat: kEAGLColorFormatRGBA8]
+        EAGLContext.setCurrent(c)
+        let room = Bundle.main.path(forResource: "env", ofType: "frag").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
+        env = Prog(GLSL.FULL_VS, room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
+        var vao: GLuint = 0; glGenVertexArrays(1, &vao); glBindVertexArray(vao)
+        for i in 0..<2 { eyeTex[i] = texture(SW, SH); eyeFbo[i] = fbo(eyeTex[i]) }
+        camTex = texture(2, 2); rooms()
+    }
+    private func texture(_ a: Int, _ b: Int) -> GLuint {
+        var t: GLuint = 0; glGenTextures(1, &t); glBindTexture(GLenum(GL_TEXTURE_2D), t)
+        for (k, v) in [(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)] { glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(k), v) }
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA8, GLsizei(a), GLsizei(b), 0, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), nil); return t
+    }
+    private func fbo(_ t: GLuint) -> GLuint { var f: GLuint = 0; glGenFramebuffers(1, &f); glBindFramebuffer(GLenum(GL_FRAMEBUFFER), f); glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), t, 0); return f }
+    private func rooms() { for i in 0..<2 { if envTex[i] != 0 { glDeleteTextures(1, &envTex[i]); glDeleteFramebuffers(1, &envFbo[i]) }
+        envTex[i] = texture(envN, envN * SH / SW); glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR_MIPMAP_LINEAR); glGenerateMipmap(GLenum(GL_TEXTURE_2D)); envFbo[i] = fbo(envTex[i]) } }
+    func resize() {
+        EAGLContext.setCurrent(ctx); if fb == 0 { glGenFramebuffers(1, &fb); glGenRenderbuffers(1, &rb) }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fb); glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.renderbufferStorage(Int(GL_RENDERBUFFER), from: layer)
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_RENDERBUFFER), rb)
+        var a: GLint = 0, b: GLint = 0; glGetRenderbufferParameteriv(GLenum(GL_RENDERBUFFER), GLenum(GL_RENDERBUFFER_WIDTH), &a); glGetRenderbufferParameteriv(GLenum(GL_RENDERBUFFER), GLenum(GL_RENDERBUFFER_HEIGHT), &b); w = max(1, Int(a)); h = max(1, Int(b))
+    }
+    func forget(_ p: Panel) { if p.tex != 0 { EAGLContext.setCurrent(ctx); glDeleteTextures(1, &p.tex); p.tex = 0 } }
+    private func common(_ p: Prog, _ head: M3, _ e: V3, _ v: [Float], _ st: [Float]) { p.use(); glUniformMatrix3fv(p.u("uRot"), 1, GLboolean(GL_TRUE), head.list); p.f3("uEye", e); p.f4("uView", v); glUniformMatrix4fv(p.u("uST"), 1, GLboolean(GL_FALSE), st); p.f2("uSlice", 0, 1) }
+    private func quad() { glDrawArrays(GLenum(GL_TRIANGLE_STRIP), 0, 4) }
+    /// A rounded window plus a little room around it for the edge light.
+    private func shape(_ q: Quad, _ c: V3, _ k: Float, _ rad: Float) {
+        let hw = q.hw * k, hh = q.hh * k, pad = 0.07 * min(k, 1) * max(1, hw)
+        panel.f3("uC", c); panel.f3("uR", q.r * hw); panel.f3("uU", q.u * hh); panel.f2("uHalf", hw, hh); panel.f2("uGrow", 1 + pad / hw, 1 + pad / hh); panel.f("uRad", min(rad * k, hh)); quad()
+    }
+
+    func draw(_ vr: VRController, _ now: Double) {
+        EAGLContext.setCurrent(ctx); if fb == 0 { return }
+        fpsN += 1; if now - fpsT > 1 { fps = fpsN; fpsN = 0; fpsT = now; slow = fps > 5 && fps < 50 ? slow + 1 : 0; if slow >= 3 && envN > 600 { envN = max(500, envN - 200); slow = 0; rooms() } }
+        let cfg = Cfg.it, head = vr.headSoon, list = vr.panels
+        for p in list where !p.dead { p.upload(now) }
+        if cfg.mode == 2, let px = vr.hands.latest { vr.hands.latest = nil
+            CVPixelBufferLockBaseAddress(px, .readOnly); glBindTexture(GLenum(GL_TEXTURE_2D), camTex); glPixelStorei(GLenum(GL_UNPACK_ROW_LENGTH), GLint(CVPixelBufferGetBytesPerRow(px) / 4))
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA, GLsizei(CVPixelBufferGetWidth(px)), GLsizei(CVPixelBufferGetHeight(px)), 0, GLenum(GL_BGRA), GLenum(GL_UNSIGNED_BYTE), CVPixelBufferGetBaseAddress(px)); glPixelStorei(GLenum(GL_UNPACK_ROW_LENGTH), 0); CVPixelBufferUnlockBaseAddress(px, .readOnly) }
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        let want = cfg.mode == 2 ? 9 : cfg.env
+        if shown < 0 { shown = want; before = want } else if want != shown { before = shown; shown = want; fadeFrom = now }
+        let ft = Float((now - fadeFrom) / 0.7).clamped(0, 1), fade: Float = before == shown ? 1 : ft * ft * (3 - 2 * ft)
+        let time = Float(now - start), sun: Float = cfg.light ? 1 : 0; day = day < 0 ? sun : day + (sun - day).clamped(-0.03, 0.03)
+        glDisable(GLenum(GL_DEPTH_TEST)); glDisable(GLenum(GL_CULL_FACE))
+        let mm = Cfg.pxPerMm, k1 = 0.441 * cfg.curve, k2 = 0.156 * cfg.curve
+        func tn(_ x: Float) -> Float { let r = x / cfg.lens, q = r * r; return (r * (1 + k1 * q + k2 * q * q)).clamped(0.2, 2.3) }
+        for eye in 0..<2 {
+            let inner = tn(cfg.ipd / 2), outer = tn(Float(w) / 2 / mm - cfg.ipd / 2), top = tn(Float(h) / 2 / mm - cfg.lift), low = tn(Float(h) / 2 / mm + cfg.lift)
+            let a = eye == 0 ? -outer : -inner, b = eye == 0 ? inner : outer
+            view[eye] = [(a + b) / 2, (top - low) / 2, (b - a) / 2, (top + low) / 2]
+        }
+        let poses = vr.pointers.map { $0.active && !$0.gaze ? $0.track.pose(now + lookAhead) ?? $0.demo : nil }
+        for eye in 0..<2 {
+            let vw = view[eye], half: Float = cfg.mode == 1 ? 0 : (eye == 0 ? -1 : 1) * cfg.ipd / 2000, e = head.rot(V3(half, 0, 0))
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), envFbo[eye]); glViewport(0, 0, GLsizei(envN), GLsizei(envN * SH / SW)); glDisable(GLenum(GL_BLEND))
+            env.use(); glUniformMatrix3fv(env.u("uRot"), 1, GLboolean(GL_TRUE), head.list); env.f3("uEye", e); env.f4("uView", vw); env.f("uDim", cfg.dim); env.f3("uTint", V3(0.3, 0.3, 0.35)); env.f("uScreen", 0.12); env.f("uTime", time); env.f("uDay", day * day * (3 - 2 * day)); env.f2("uCamTan", vr.hands.tanX, vr.hands.tanY)
+            glBindTexture(GLenum(GL_TEXTURE_2D), camTex)
+            if fade < 1 { env.i("uEnv", before); env.f("uFade", 1); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3); glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA)) }
+            env.i("uEnv", shown); env.f("uFade", fade); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+            glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glGenerateMipmap(GLenum(GL_TEXTURE_2D))
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), eyeFbo[eye]); glViewport(0, 0, GLsizei(SW), GLsizei(SH)); glDisable(GLenum(GL_BLEND)); copy.use(); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+
+            glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_ONE), GLenum(GL_ONE_MINUS_SRC_ALPHA))
+            common(panel, head, e, vw, flipped); glActiveTexture(GLenum(GL_TEXTURE1)); glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glActiveTexture(GLenum(GL_TEXTURE0)); panel.i("uRoom", 1); panel.i("uTex", 0)
+            panel.f("uTime", time); panel.f("uLite", 0); panel.f2("uSize", Float(SW), Float(SH)); panel.f2("uBend", 1.25 / vw[2], 1.25 / vw[3]); panel.f("uDay", day)
+            for p in list where !p.dead && p.tex != 0 && p.drawn && p.pop.x > 0.02 {
+                glBindTexture(GLenum(GL_TEXTURE_2D), p.tex); if p.headLocked { p.yaw = Geo.yawOf(head) }
+                let pop = p.pop.x, grow = 0.72 + 0.28 * pop, n = Float(p.slices)
+                panel.f("uAlpha", (pop * 1.25).clamped(0, 1)); panel.f("uFar", p.dist / 1.9); panel.f("uHover", p.hover.x); panel.f("uHeld", p.held.x); panel.f2("uHot", p.hotX, p.hotY)
+                let count = min(p.solids.count / 4, 24); panel.i("uSolids", count); if count > 0 { glUniform4fv(panel.u("uSolid[0]"), GLsizei(count), p.solids) }
+                panel.f("uPlain", 0)
+                if p.slices > 1 { let b = Quad(p.yaw, p.pitch, p.dist + 0.07, p.width * 0.5 + 0.11, p.width / n * 0.78, p.tilt); panel.f("uPlate", 1); shape(b, b.c, 1, b.hh) }
+                panel.f("uPlate", 0); panel.f("uPlain", p.slices > 1 ? 1 : 0)
+                for (i, q) in p.quads.enumerated() {
+                    let l = p.lift[i].x; panel.f2("uSlice", Float(i) / n, 1 / n)
+                    if p.slices > 1 { panel.f("uHover", l); panel.f2("uHot", -9, -9) }
+                    shape(q, q.c * (1 - 0.05 * l), grow * (1 + 0.22 * l), p.slices > 1 ? q.hh * 0.44 : p.round ? q.hh : 30 * p.width / Float(p.pw))
+                }
+            }
+            glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA))
+            common(hand, head, e, vw, straight); hand.f2("uGrow", 1, 1); hand.i("uStyle", cfg.hand)
+            for p in poses { if let p = p { drawHand(p, head) } }
+            common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
+            let r = head.c0, up = head.c1
+            for p in vr.pointers where p.active && !p.idle {
+                let d = p.cursorDist, at = p.dir * d, size = d * (0.0155 - 0.0075 * p.grip)
+                dot.f("uRing", 0); dot.f("uAlpha", 1); dot.f("uGrip", p.grip); dot.f("uFill", p.dwell); dot.f3("uC", at); dot.f3("uR", r * size); dot.f3("uU", up * size); quad()
+                let rip = Float((now - p.clickAt) / 0.28)
+                if rip >= 0 && rip <= 1 { let z = d * (0.010 + 0.026 * rip); dot.f("uRing", 1); dot.f("uAlpha", (1 - rip) * 0.8); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
+            }
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fb); glDisable(GLenum(GL_BLEND)); glClearColor(0, 0, 0, 1); glViewport(0, 0, GLsizei(w), GLsizei(h)); glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
+        lens.use(); lens.f2("uK", k1, k2); glEnable(GLenum(GL_SCISSOR_TEST))
+        for eye in 0..<2 {
+            glScissor(GLint(eye == 0 ? 0 : w / 2), 0, GLsizei(w / 2), GLsizei(h))
+            lens.f2("uMid", Float(w) / 2 + (eye == 0 ? -1 : 1) * cfg.ipd / 2 * mm, Float(h) / 2 + cfg.lift * mm); lens.f4("uView", view[eye]); lens.f2("uScale", 1 / (mm * cfg.lens), 1 / (mm * cfg.lens))
+            glBindTexture(GLenum(GL_TEXTURE_2D), eyeTex[eye]); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+        }
+        glDisable(GLenum(GL_SCISSOR_TEST)); glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.presentRenderbuffer(Int(GL_RENDERBUFFER))
+    }
+    /// The hand is drawn in a plane that faces the eyes, so it keeps its shape anywhere in view.
+    private func drawHand(_ js: [V3], _ head: M3) {
+        let mid = js.reduce(V3(0, 0, 0), +) / 21, real = simd_length(mid); if real < 0.05 { return }
+        let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), away = 1 / (0.72 / real.clamped(0.2, 0.9) + 0.28 / 1.4)
+        var p = [SIMD2<Float>](); for j in js { let d = simd_dot(j, f); if d < 0.05 { return }; p.append(SIMD2(simd_dot(j, r), simd_dot(j, v)) / d * away) }
+        let s = max(simd_length(js[0] - js[9]), simd_length(js[5] - js[17]) * 1.35).clamped(0.05, 0.14) * away / real
+        let m = (p[5] + p[9] + p[13] + p[17]) / 4, arm = p[0] + (p[0] - m) / max(simd_length(p[0] - m), 1e-4) * s * 0.3
+        var lo = arm, hi = arm; for q in p { lo = simd_min(lo, q); hi = simd_max(hi, q) }
+        let c = (lo + hi) / 2, half = (hi - lo) / 2 + SIMD2(repeating: s * 0.45)
+        let flat = p.flatMap { [$0.x - c.x, $0.y - c.y] }
+        glUniform2fv(hand.u("uPt[0]"), 21, flat); hand.f2("uHalf", half.x, half.y); hand.f("uS", s); hand.f("uAlpha", 1)
+        hand.f3("uC", f * away + r * c.x + v * c.y); hand.f3("uR", r * half.x); hand.f3("uU", v * half.y); quad()
+    }
+}

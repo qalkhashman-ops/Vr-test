@@ -1,0 +1,8 @@
+platform :ios, '15.0'
+use_frameworks! :linkage => :static
+target 'D3X' do
+  pod 'MediaPipeTasksVision', '0.10.21'
+end
+post_install do |i|
+  i.pods_project.targets.each { |t| t.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'; c.build_settings['CODE_SIGNING_ALLOWED'] = 'NO' } }
+end
