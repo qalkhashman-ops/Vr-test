@@ -1,7 +1,7 @@
 name: Render rooms
 on:
   push: { paths: ['rooms/**', '.github/workflows/rooms.yml'] }
-permissions: { contents: write }
+permissions: { contents: write, actions: read }
 jobs:
   try:
     if: contains(github.event.head_commit.message, '[try')
@@ -49,4 +49,16 @@ jobs:
         with: { path: rooms/out, merge-multiple: true }
       - run: |
           ls -la rooms/out; test $(ls rooms/out/*.jpg | wc -l) = 20
-          git add rooms/out && git -c user.name=build -c user.email=build@localhost commit -qm "Room pictures" && git pull -q --rebase && git push -q
+          git config user.name build && git config user.email build@localhost && git add rooms/out && git commit -qm "Room pictures" && git pull -q --rebase && git push -q
+
+  # saves the pictures of an earlier run again
+  resave:
+    if: contains(github.event.head_commit.message, '[resave')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: rooms/out, merge-multiple: true, run-id: "52544688368", github-token: "${{ github.token }}" }
+      - run: |
+          test $(ls rooms/out/*.jpg | wc -l) = 20
+          git config user.name build && git config user.email build@localhost && git add rooms/out && git commit -qm "Room pictures" && git pull -q --rebase && git push -q
