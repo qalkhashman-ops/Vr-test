@@ -10,6 +10,6 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           mkdir -p /tmp/out; pip install --break-system-packages -q pillow; python3 rooms/look.py; nproc; free -g | head -2
-          (curl -fsSL https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz -o /tmp/b.tar.xz || curl -fsSL https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -o /tmp/b.tar.xz) && mkdir /tmp/blender && tar xf /tmp/b.tar.xz -C /tmp/blender --strip 1; /tmp/blender/blender --version > /tmp/out/blender.txt 2>&1; cat /tmp/out/blender.txt | head -3
+          (sudo snap install blender --channel=4.2lts/stable --classic || sudo snap install blender --classic) && blender --version > /tmp/out/blender.txt 2>&1; head -3 /tmp/out/blender.txt
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: cd /tmp/out && git init -q -b iphone-shots && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm look && git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" iphone-shots
