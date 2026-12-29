@@ -617,4 +617,5 @@ def small(a): h, w = a.shape[:2]; return a[:h // k * k, :w // k * k].reshape(h /
 lum = lambda a: a @ np.array([.3, .6, .1], np.float32); tot = small(lum(base)[..., None])[..., 0] + 1e-5
 if WILD:                                                                       # lamp share, how far away (0 near, 1 beyond 9 m), open sky / open ground that weather may paint on
     m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(np.clip((far - 2.6) / 6.4, 0, 1))[..., 0], small(np.where(index == 7, .55, 0) * al + (1 - al))[..., 0]], 2)
-else: m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2); save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
+else: m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2)
+save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
