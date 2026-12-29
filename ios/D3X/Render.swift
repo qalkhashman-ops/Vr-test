@@ -30,10 +30,10 @@ final class Render {
     let ctx: EAGLContext; private let layer: CAEAGLLayer
     private var fb: GLuint = 0, rb: GLuint = 0, w = 1, h = 1
     private let SW = Demo.on ? 720 : 1600, SH = Demo.on ? 590 : 1312; private var envN = Demo.on ? 140 : 1000      // the simulator has no graphics chip
-    private let env: Prog, panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
+    private var env: Prog?, painted = PaintedRooms(), storm = Storm(); private let panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
     private var envTex: [GLuint] = [0, 0], envFbo: [GLuint] = [0, 0], eyeTex: [GLuint] = [0, 0], eyeFbo: [GLuint] = [0, 0], camTex: GLuint = 0
     private var view: [[Float]] = [[0, 0, 1, 1], [0, 0, 1, 1]]
-    private var shown = -1, before = -1, fadeFrom = 0.0, day: Float = -1; private let start = CACurrentMediaTime()
+    private var shown = -1, wanted = -1, fadeFrom = 0.0, day: Float = -1; private let start = CACurrentMediaTime()
     private let straight: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], flipped: [Float] = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1]
     private(set) var fps = 0; private var fpsT = 0.0, fpsN = 0, slow = 0, frames = 0
 
@@ -41,8 +41,7 @@ final class Render {
         guard let c = EAGLContext(api: .openGLES3) else { return nil }
         ctx = c; layer = v.layer as! CAEAGLLayer; layer.isOpaque = true; layer.contentsScale = UIScreen.main.nativeScale; layer.drawableProperties = [kEAGLDrawablePropertyRetainedBacking: false, kEAGLDrawablePropertyColorFormat: kEAGLColorFormatRGBA8]
         EAGLContext.setCurrent(c)
-        let room = Bundle.main.path(forResource: "env", ofType: "frag").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
-        env = Prog(GLSL.FULL_VS, Demo.on ? "#version 300 es\nprecision highp float; in vec2 vP; out vec4 o; uniform float uFade; void main(){ o=vec4(.10,.12+.05*vP.y,.16+.1*vP.y,uFade); }" : room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
+        panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
         var vao: GLuint = 0; glGenVertexArrays(1, &vao); glBindVertexArray(vao)
         for i in 0..<2 { eyeTex[i] = texture(SW, SH); eyeFbo[i] = fbo(eyeTex[i]) }
         camTex = texture(2, 2); rooms()
@@ -61,6 +60,8 @@ final class Render {
         glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_RENDERBUFFER), rb)
         var a: GLint = 0, b: GLint = 0; glGetRenderbufferParameteriv(GLenum(GL_RENDERBUFFER), GLenum(GL_RENDERBUFFER_WIDTH), &a); glGetRenderbufferParameteriv(GLenum(GL_RENDERBUFFER), GLenum(GL_RENDERBUFFER_HEIGHT), &b); w = max(1, Int(a)); h = max(1, Int(b))
     }
+    /// The older rooms draw themselves with one big program. It is only prepared when one of them is chosen, because that takes a moment.
+    private func oldRooms() -> Prog { if let e = env { return e }; let e = Prog(GLSL.FULL_VS, Bundle.main.path(forResource: "env", ofType: "frag").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""); env = e; return e }
     func forget(_ p: Panel) { if p.tex != 0 { EAGLContext.setCurrent(ctx); glDeleteTextures(1, &p.tex); p.tex = 0 } }
     private func common(_ p: Prog, _ head: M3, _ e: V3, _ v: [Float], _ st: [Float]) { p.use(); glUniformMatrix3fv(p.u("uRot"), 1, GLboolean(GL_TRUE), head.list); p.f3("uEye", e); p.f4("uView", v); glUniformMatrix4fv(p.u("uST"), 1, GLboolean(GL_FALSE), st); p.f2("uSlice", 0, 1) }
     private func quad() { glDrawArrays(GLenum(GL_TRIANGLE_STRIP), 0, 4) }
@@ -80,9 +81,13 @@ final class Render {
             glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA, GLsizei(CVPixelBufferGetWidth(px)), GLsizei(CVPixelBufferGetHeight(px)), 0, GLenum(GL_BGRA), GLenum(GL_UNSIGNED_BYTE), CVPixelBufferGetBaseAddress(px)); glPixelStorei(GLenum(GL_UNPACK_ROW_LENGTH), 0); CVPixelBufferUnlockBaseAddress(px, .readOnly) }
         glActiveTexture(GLenum(GL_TEXTURE0))
         let want = cfg.mode == 2 ? 9 : cfg.env
-        if shown < 0 { shown = want; before = want } else if want != shown { before = shown; shown = want; fadeFrom = now }
-        let ft = Float((now - fadeFrom) / 0.7).clamped(0, 1), fade: Float = before == shown ? 1 : ft * ft * (3 - 2 * ft)
+        // a new room fades up from black once its pictures are ready. Until then the old one stays.
+        let paint = PaintedRooms.painted(want)
+        if !paint || painted.prepare(want, cfg.light, Demo.on ? 2 : 1, cfg.mode == 1 ? 1 : 2) { if want != shown { shown = want; fadeFrom = now } }
+        if want != wanted && !Demo.on { wanted = want; let n = paint && want != 7 ? 1400 : 1000; if n != envN { envN = n; slow = 0; rooms() } }
+        let ft = Float((now - fadeFrom) / 0.7).clamped(0, 1), fade: Float = Demo.on ? 1 : ft * ft * (3 - 2 * ft)
         let time = Float(now - start), sun: Float = cfg.light ? 1 : 0; day = day < 0 ? sun : day + (sun - day).clamped(-0.03, 0.03)
+        if shown == 7 && storm.step(time) { vr.struck(storm.bolt[2]) }
         glDisable(GLenum(GL_DEPTH_TEST)); glDisable(GLenum(GL_CULL_FACE))
         let mm = Cfg.pxPerMm, k1 = 0.441 * cfg.curve, k2 = 0.156 * cfg.curve
         func tn(_ x: Float) -> Float { let r = x / cfg.lens, q = r * r; return (r * (1 + k1 * q + k2 * q * q)).clamped(0.2, 2.3) }
@@ -95,10 +100,13 @@ final class Render {
         for eye in 0..<2 {
             let vw = view[eye], half: Float = cfg.mode == 1 ? 0 : (eye == 0 ? -1 : 1) * cfg.ipd / 2000, e = head.rot(V3(half, 0, 0))
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), envFbo[eye]); glViewport(0, 0, GLsizei(envN), GLsizei(envN * SH / SW)); glDisable(GLenum(GL_BLEND))
-            env.use(); glUniformMatrix3fv(env.u("uRot"), 1, GLboolean(GL_TRUE), head.list); env.f3("uEye", e); env.f4("uView", vw); env.f("uDim", cfg.dim); env.f3("uTint", V3(0.3, 0.3, 0.35)); env.f("uScreen", 0.12); env.f("uTime", time); env.f("uDay", day * day * (3 - 2 * day)); env.f2("uCamTan", vr.hands.tanX, vr.hands.tanY)
-            glBindTexture(GLenum(GL_TEXTURE_2D), camTex)
-            if fade < 1 { env.i("uEnv", before); env.f("uFade", 1); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3); glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA)) }
-            env.i("uEnv", shown); env.f("uFade", fade); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+            glClearColor(0, 0, 0, 1); glClear(GLbitfield(GL_COLOR_BUFFER_BIT)); let light = day * day * (3 - 2 * day)
+            if PaintedRooms.painted(shown) { painted.draw(shown, cfg.mode == 1 ? 0 : eye, head, e, vw, time, cfg.dim, light, fade, storm.bolt) }
+            else if shown >= 0 {
+                let env = oldRooms(); env.use(); glUniformMatrix3fv(env.u("uRot"), 1, GLboolean(GL_TRUE), head.list); env.f3("uEye", e); env.f4("uView", vw); env.f("uDim", cfg.dim); env.f3("uTint", V3(0.3, 0.3, 0.35)); env.f("uScreen", 0.12); env.f("uTime", time); env.f("uDay", light); env.f2("uCamTan", vr.hands.tanX, vr.hands.tanY)
+                glBindTexture(GLenum(GL_TEXTURE_2D), camTex); if fade < 1 { glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA)) }
+                env.i("uEnv", shown); env.f("uFade", fade); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3); glDisable(GLenum(GL_BLEND))
+            }
             mark("room drawn"); glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glGenerateMipmap(GLenum(GL_TEXTURE_2D))
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), eyeFbo[eye]); glViewport(0, 0, GLsizei(SW), GLsizei(SH)); glDisable(GLenum(GL_BLEND)); copy.use(); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
 

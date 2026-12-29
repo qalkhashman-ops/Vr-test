@@ -89,7 +89,7 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let i = i, let c = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return 1 }
         c.interpolationQuality = .medium; c.draw(i, in: CGRect(x: 0, y: 0, width: 8, height: 8)); let d = c.data!.assumingMemoryBound(to: UInt8.self); return (0..<64).reduce(0.0) { $0 + Double(d[$1]) } / 64 / 255
     }
-    private func show(_ r: CGRect) { if r.isEmpty || r.isNull { return }; UIGraphicsPushContext(panel.ctx); panel.ctx.saveGState(); panel.ctx.clip(to: r); paint(panel.ctx); panel.ctx.restoreGState(); UIGraphicsPopContext(); panel.send(r) }
+    private func show(_ r: CGRect) { if r.isEmpty || r.isNull { return }; UIGraphicsPushContext(panel.ctx); panel.ctx.saveGState(); panel.ctx.clip(to: r); paint(panel.ctx); panel.corners(); panel.ctx.restoreGState(); UIGraphicsPopContext(); panel.send(r) }
     func paint(_ c: CGContext) {
         guard let p = page else { UIColor(white: 0.07, alpha: 1).setFill(); UIRectFill(area); return }
         c.interpolationQuality = .low

@@ -7,6 +7,7 @@ swiftc -O D3X/Geo.swift D3X/Motion.swift D3X/HandModel.swift Test/main.swift -o 
 M=D3X/hand_landmarker.task
 curl -fsSL --retry 3 -o $M https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task || curl -fsSL --retry 3 -o $M https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task
 test "$(stat -f%z $M)" -gt 1000000
+if [ -d ../rooms/out ]; then cp ../rooms/out/*.jpg D3X/; test "$(ls D3X/*.jpg | wc -l)" -eq 20; else echo "error: no room pictures yet"; fi      # the painted rooms
 which xcodegen >/dev/null || brew install xcodegen >/dev/null
 xcodegen -q
 pod install --silent

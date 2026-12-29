@@ -13,10 +13,17 @@ for l in lines {
         let at = Double(p[1])!, q = k.pose(at)!, a = k.aim(at)!
         for i in 0..<21 { worst = max(worst, simd_length(q[i] - V3(f[1 + i * 3], f[2 + i * 3], f[3 + i * 3]))) }
         worst = max(worst, simd_length(a - V3(f[64], f[65], f[66]))); worstGap = max(worstGap, abs(k.pinch.gap - f[67]))
-        if (k.pinch.on ? 1 : 0) != f[68] || (k.palmShown ? 1 : 0) != f[69] || (k.twoUp ? 1 : 0) != f[70] { wrong += 1 }
+        if (k.pinch.on ? 1 : 0) != f[68] || (k.palmShown ? 1 : 0) != f[69] || (k.twoUp ? 1 : 0) != f[70] || (k.pointing ? 1 : 0) != f[71] { wrong += 1 }
+        worst = max(worst, simd_length(k.tip(at)! - V3(f[72], f[73], f[74])))
         n += 1
     }
 }
+// pressing with a finger, and pushing windows away
+let poke = Poke(); var hits = 0; for _ in 0..<20 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let early = hits; for _ in 0..<200 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let once = hits; for i in 0..<400 { if poke.step(0.016, "k\(i / 12)", 0, 0, 0, 0.48) { hits += 1 } }
+let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; for _ in 0..<80 { far = pull.step(0.60, 0.016) }; for _ in 0..<120 { back = pull.step(0.28, 0.016) }
+let storm = Storm(); var strikes = 0; for i in 0..<37500 { if storm.step(Float(i) * 0.016) { strikes += 1 } }
+print("finger press \(early) \(once) \(hits) (should be 0 1 1), push \(far) m, pull \(back) m, \(strikes) strikes in 10 minutes")
+if early != 0 || once != 1 || hits != 1 || far < 2.7 || back > 0.9 || strikes < 50 || strikes > 150 { exit(1) }
 let q = Quad(0.4, -0.2, 1.9, 0.8, 0.5, true); let h = q.hit(Geo.norm(q.point(0.3, -0.6)))!
 let spin = Geo.spin(Geo.ry(0.3), Geo.ry(0.32), 0.01), ahead = Geo.turn(Geo.ry(0.3), spin, 0.05)
 print("\(n) moments: points and cursor within \(worst * 1000) mm, gap within \(worstGap), wrong decisions \(wrong), plane \(h), look-ahead \(Geo.yawOf(ahead)) should be 0.4")

@@ -109,3 +109,44 @@ final class Sweep {
     }
     func stop() { on = false; held = 0 }
 }
+
+/// Pressing with one outstretched finger: rest the fingertip on a button until the dot fills. It presses once, and again only after the finger has been elsewhere.
+final class Poke {
+    private(set) var fill: Float = 0
+    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0
+    func reset() { fill = 0; on = nil; done = false; away = 0 }
+    /// key: what the fingertip is on, nil for nothing. still: how far it may wander, for places without a button. True when it presses.
+    func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float) -> Bool {
+        guard let key = key else { fill = 0; away += dt; if away > 0.12 { on = nil; done = false }; return false }
+        away = 0; let far = hypotf(px - x, py - y)
+        if key != on { on = key; x = px; y = py; fill = 0; done = false }
+        else if still > 0 && far > still { x = px; y = py; fill = 0; if far > still * 1.5 { done = false } }
+        if done { return false }
+        fill += dt / wait; if fill < 1 { return false }
+        fill = 0; done = true; x = px; y = py; return true
+    }
+}
+
+/// Moving a held window nearer or further: reach out to push it away, pull your hand back to bring it closer. Small wobbles do nothing.
+final class Pull {
+    private var r0: Float = 1, d0: Float = 1, r: Float = 1, out: Float = 1
+    func start(_ hand: Float, _ dist: Float) { r0 = max(hand, 0.12); r = r0; d0 = dist; out = dist }
+    func step(_ hand: Float, _ dt: Float) -> Float {
+        r += (max(hand, 0.12) - r) * (1 - exp(-dt * 9)); let l = log(r / r0), g = max(abs(l) - 0.08, 0) * 2.9
+        let want = d0 * exp(l < 0 ? -g : g); out += (want - out) * (1 - exp(-dt * 12)); return out
+    }
+}
+
+/// Decides when lightning strikes, so the picture and the thunder agree. At most two soft pulses a strike and several seconds between strikes.
+final class Storm {
+    private var next: Float = 3, from: Float = -9, yaw: Float = 0, shape: Float = 0
+    /// Flash 0..1, direction, shape, and how bright the bolt itself is.
+    private(set) var bolt: [Float] = [0, 0, 0, 0]
+    /// True on the frame a new strike begins.
+    func step(_ t: Float) -> Bool {
+        func r() -> Float { Float.random(in: 0..<1) }
+        let hit = t >= next; if hit { from = t; next = t + 4 + r() * 8; yaw = r() < 0.7 ? (r() - 0.5) * 2.2 : r() * 6.283 - 3.1416; shape = r() }
+        let d = t - from, a = exp(-d * 7), b: Float = d > 0.22 ? 0.8 * exp(-(d - 0.22) * 5) : 0
+        bolt = [d < 2 ? max(a, b) * (0.55 + 0.45 * shape) : 0, yaw, shape, d < 0.10 || (d >= 0.22 && d <= 0.36) ? 1 : d < 0.22 ? 0.25 : 0]; return hit
+    }
+}

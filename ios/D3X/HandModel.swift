@@ -91,11 +91,13 @@ final class HandTrack {
     var sure: Bool { abs(tag) > 0.75 && (tag * proof > 0.25 || (abs(HandTrack.names) > 0.6 && tag * proof > -0.25)) }
     private var reach: [Float] = [1.4, 1.4, 1.4, 1.4]
     private(set) var twoUp = false
+    /// Only the pointer finger straight, the others folded in.
+    private(set) var pointing = false
     var palmShown: Bool { sure && facing > 0.74 && straight > 1.45 && up > 0.55 && !pinch.on && pinch.gap > 0.35 && palm.speed < 0.22 }
 
     func lost(_ forget: Bool) {
         palm.reset(); for i in 0..<21 { parts[i].reset() }
-        near.reset(); hasLocal = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; reach = [1.4, 1.4, 1.4, 1.4]
+        near.reset(); hasLocal = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; reach = [1.4, 1.4, 1.4, 1.4]
         if forget { proof = 0; measured = 0 }
         pinch.lost(forget)
     }
@@ -153,11 +155,14 @@ final class HandTrack {
         straight += (open - straight) * (1 - exp(-dt * 10))
         let out = min(reach[0], reach[1]), folded = max(reach[2], reach[3])
         twoUp = twoUp ? out > 1.32 && folded < 1.42 : out > 1.5 && folded < 1.22 && !pinch.on
+        let rest = max(reach[1], folded); pointing = pointing ? reach[0] > 1.32 && rest < 1.45 : reach[0] > 1.5 && rest < 1.22 && !pinch.on
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
     func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.map { c + $0.at(now) } }
     /// Direction from between the eyes to the cursor point.
     func aim(_ now: Double) -> V3? { if t < 0 { return nil }; return Geo.norm(palm.at(now) + HandTrack.basis(parts.map { $0.at(now) }).rot(local)) }
+    /// Direction to the tip of the pointer finger, a touch ahead of it.
+    func tip(_ now: Double) -> V3? { if t < 0 { return nil }; let a = parts[8].at(now), b = parts[7].at(now); return Geo.norm(palm.at(now) + a + (a - b) * 0.5) }
     func place(_ now: Double) -> V3? { t < 0 ? nil : palm.at(now) }
 
     static func centre(_ p: [V3]) -> V3 { (p[0] + p[5] + p[9] + p[13] + p[17]) / 5 }

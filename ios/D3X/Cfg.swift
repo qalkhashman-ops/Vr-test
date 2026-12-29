@@ -4,7 +4,7 @@ import UIKit
 final class Cfg: ObservableObject {
     static let it = Cfg()
     private let d = UserDefaults.standard
-    @Published var env = 4
+    @Published var env = 8
     @Published var mode = 0
     @Published var hand = 0
     @Published var ipd: Float = 60
@@ -19,18 +19,21 @@ final class Cfg: ObservableObject {
     @Published var lookType = true
     @Published var twoHands = true
     @Published var dwell = false
+    @Published var poke = true                     // press by resting the pointer finger on a button
+    @Published var sounds = false                  // rain and thunder, silent until switched on
     @Published var wide = false                    // camera for hands: false main, true ultra-wide
-    static let hands = ["Shadow", "Glass", "Outline", "Bones", "White"], rooms = ["Cinema", "Night loft", "Zen void", "Station", "Rainy cabin"]
+    static let hands = ["Shadow", "Glass", "Outline", "Bones", "White"], rooms = ["Cinema", "Night loft", "Zen void", "Station", "Rainy cabin", "Void", "Bedroom", "Storm bed", "Cabin v2"], order = [8, 6, 7, 5, 4, 0, 1, 3, 2]
+    static let icons = [Ico.film, Ico.cityM, Ico.hill, Ico.planetM, Ico.cabinM, Ico.moon, Ico.bed, Ico.bolt, Ico.fire]
     private init() {
         func f(_ k: String, _ v: Float) -> Float { d.object(forKey: k) == nil ? v : d.float(forKey: k) }
         func b(_ k: String, _ v: Bool) -> Bool { d.object(forKey: k) == nil ? v : d.bool(forKey: k) }
-        env = Int(f("env", 4)); mode = Int(f("mode", 0)); hand = Int(f("hand", 0)); ipd = f("ipd", 60); lens = f("lens", 42); curve = f("curve", 1); lift = f("lift", -3.3)
+        env = Int(f("env2", 8)); if env < 0 || env > 8 { env = 8 }; mode = Int(f("mode", 0)); hand = Int(f("hand", 0)); ipd = f("ipd", 60); lens = f("lens", 42); curve = f("curve", 1); lift = f("lift", -3.3)
         pinch = f("pinch", 1); start = f("start", 0.185); dim = f("dim", 0.6); lookWait = f("lookWait", 2.5)
-        light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); wide = b("wide", false); HandTrack.names = f("names", 0.4)
+        light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); wide = b("wide", false); poke = b("poke", true); sounds = b("sounds", false); HandTrack.names = f("names", 0.4)
     }
     func save() {
-        for (k, v) in [("env", Float(env)), ("mode", Float(mode)), ("hand", Float(hand)), ("ipd", ipd), ("lens", lens), ("curve", curve), ("lift", lift), ("pinch", pinch), ("start", start), ("dim", dim), ("lookWait", lookWait), ("names", HandTrack.names)] { d.set(v, forKey: k) }
-        for (k, v) in [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide)] { d.set(v, forKey: k) }
+        for (k, v) in [("env2", Float(env)), ("mode", Float(mode)), ("hand", Float(hand)), ("ipd", ipd), ("lens", lens), ("curve", curve), ("lift", lift), ("pinch", pinch), ("start", start), ("dim", dim), ("lookWait", lookWait), ("names", HandTrack.names)] { d.set(v, forKey: k) }
+        for (k, v) in [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide), ("poke", poke), ("sounds", sounds)] { d.set(v, forKey: k) }
     }
     func standardLens() { ipd = 60; lens = 42; curve = 1; lift = -3.3; save() }
 

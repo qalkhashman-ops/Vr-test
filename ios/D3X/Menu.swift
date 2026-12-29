@@ -31,14 +31,14 @@ struct MenuView: View {
                     HStack { site("TikTok", "https://www.tiktok.com/login", false); site("Discord", "https://discord.com/login", false) }
                     HStack { site("YouTube", "https://m.youtube.com", false); site("WhatsApp", "https://web.whatsapp.com", true) }
                 }
-                box("Room") { list(Cfg.rooms, cfg.env) { cfg.env = $0 }; pick(["Night", "Day"], Binding(get: { cfg.light ? 1 : 0 }, set: { cfg.light = $0 == 1 })); slide("Room lights", $cfg.dim, 0...1, "\(Int(cfg.dim * 100))%") }
+                box("Room") { list(Cfg.order.map { Cfg.rooms[$0] }, Cfg.order.firstIndex(of: cfg.env) ?? 0) { cfg.env = Cfg.order[$0] }; pick(["Night", "Day"], Binding(get: { cfg.light ? 1 : 0 }, set: { cfg.light = $0 == 1 })); slide("Room lights", $cfg.dim, 0...1, "\(Int(cfg.dim * 100))%"); Text("Room sounds (rain, thunder)").padding(.top, 4); pick(["Off", "On"], Binding(get: { cfg.sounds ? 1 : 0 }, set: { cfg.sounds = $0 == 1 })); Text("Storm bed has lightning flashes.").font(.subheadline).foregroundColor(.secondary) }
                 box("Hands") { list(Cfg.hands, cfg.hand) { cfg.hand = $0 }; pick(["One hand (faster)", "Two hands"], Binding(get: { cfg.twoHands ? 1 : 0 }, set: { cfg.twoHands = $0 == 1 })); Text("Camera for hands").padding(.top, 4); pick(["Main", "Ultra-wide"], Binding(get: { cfg.wide ? 1 : 0 }, set: { cfg.wide = $0 == 1 })); Text(cfg.wide ? "Sees more, but hands are less exact." : "Best for hands. Your hands fade when they reach the edge of its view.").font(.subheadline).foregroundColor(.secondary) }
                 box("Headset fit") {
                     slide("Eye distance", $cfg.ipd, 50...74, String(format: "%.1f mm", cfg.ipd)); slide("View size", $cfg.lens, 30...60, String(format: "%.0f", cfg.lens)); slide("Lens curve", $cfg.curve, 0...1.6, String(format: "%.2f", cfg.curve)); slide("Picture height", $cfg.lift, -10...10, String(format: "%.1f mm", cfg.lift))
                     pill("Back to standard") { cfg.standardLens() }
                 }
                 box("In VR") {
-                    Text("Pinch to click. Hold an open palm to your face for a menu. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
+                    Text("Pinch to click, or rest your pointer finger on a button until it presses. Hold a window by its top bar: reach out to push it away, pull your hand back to bring it closer. Drag a lower corner to change its size. Hold an open palm to your face for a menu. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
                 }
             }.padding(.horizontal, 20).padding(.bottom, 30)
         }
@@ -77,7 +77,7 @@ enum Demo {
     static let born = CACurrentMediaTime()
     static func say(_ s: String) { if on { fputs(String(format: "D3X %.1f %@\n", CACurrentMediaTime() - born, s), stderr) } }
     static func log(_ s: String, _ every: Int = 1) { count += 1; if count == 1 || count % every == 0 { fputs("D3X \(s)\n", stderr) } }
-    static func begin(_ vr: VRController) { t0 = CACurrentMediaTime(); if on { Cfg.it.env = 4; say("VR loaded") } }
+    static func begin(_ vr: VRController) { t0 = CACurrentMediaTime(); if on { let r = name.components(separatedBy: "-"); Cfg.it.env = r.count > 1 ? Int(r[1]) ?? 8 : 8; Cfg.it.light = r.count > 2; say("VR loaded") } }
     static func step(_ vr: VRController, _ now: Double) {
         if !on { return }
         let t = now - t0
@@ -89,6 +89,8 @@ enum Demo {
                 let p = vr.apps.open("v", "about:blank", true)
                 p?.web?.view.loadHTMLString("<title>clip</title><body style='margin:0;background:#224'><video id=v autoplay muted loop playsinline style='width:560px;height:315px;margin:40px' src='https://www.w3schools.com/html/mov_bbb.mp4'></video><b style='position:absolute;left:60px;top:300px;color:#fff;font:30px sans-serif'>text on top</b>", baseURL: URL(string: name == "video" ? "https://www.w3schools.com/" : "https://example.com/"))
             case "keys": vr.apps.open("web1", "https://duckduckgo.com"); vr.apps.showKeys()
+            case "rooms": vr.apps.rooms()
+            case "none": break
             case "wheel": vr.apps.launcher(); vr.apps.wheel.place(0, 0, 0.95); vr.apps.openWheel()
             default: vr.apps.settings() } }
         if did == 1 && t > 14 { did = 2; if name == "keys", let w = vr.panels.last(where: { $0.web != nil })?.web { w.view.evaluateJavaScript("(()=>{const e=document.querySelector('input[type=text],input[type=search],input[name=q],textarea');if(!e)return 'none';const r=e.getBoundingClientRect();return [r.left+r.width/3,r.top+r.height/2]})()") { r, _ in if let a = r as? [NSNumber] { let x = CGFloat(a[0].doubleValue) * 1.5, y = CGFloat(a[1].doubleValue) * 1.5 + 128; w.down(x, y); w.up(x, y, cancel: false); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { for c in "hallp" { w.type(String(c)) }; w.type("\u{8}"); w.type("o d3x") } } } } }

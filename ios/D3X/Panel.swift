@@ -24,7 +24,7 @@ final class Panel {
     var visible = true, closing = false, dead = false, pinned = false, round = false, headLocked = false, drawn = false
     var hotX: Float = 0, hotY: Float = 0, solids: [Float] = []
     var tex: GLuint = 0, sized = false
-    let bar: CGFloat = 60, btn: CGFloat = 72, grip: CGFloat = 64
+    let bar: CGFloat = 60, btn: CGFloat = 72, grip: CGFloat = 96
     var items: [Item] = [], build: ((Panel) -> [Item])?
     var typing: ((String) -> Void)?, web: Web?, onClose: (() -> Void)?
     private var dirty = true, wait = 0.0
@@ -74,9 +74,12 @@ final class Panel {
     /// Buttons, sliders and the grab bar, for the magnetic cursor.
     var targets: [CGRect] {
         var r = items.filter { $0.tap != nil || $0.drag != nil }.map { $0.rect }
-        if chrome { r.append(CGRect(x: 0, y: 0, width: CGFloat(pw) - btn * 3, height: bar)); r.append(CGRect(x: CGFloat(pw) - grip, y: CGFloat(ph) - grip, width: grip, height: grip)) }
+        if chrome { r.append(CGRect(x: 0, y: 0, width: CGFloat(pw) - btn * 3, height: bar)); for x in [0, CGFloat(pw) - grip] { r.append(CGRect(x: x, y: CGFloat(ph) - grip, width: grip, height: grip)) } }
         return r
     }
+    /// The button at this spot, if there is one. The grab bar and corners do not count.
+    func buttonAt(_ x: CGFloat, _ y: CGFloat) -> CGRect? { items.last { ($0.tap != nil || $0.drag != nil) && $0.rect.contains(CGPoint(x: x, y: y)) }?.rect }
+    func inCorner(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && y > CGFloat(ph) - grip && (x < grip || x > CGFloat(pw) - grip) }
 
     // ---- touch, in panel pixels
     private var pressed: Int?
@@ -120,6 +123,17 @@ final class Panel {
         UIColor.black.setFill()
         if let a = page { UIRectFill(CGRect(x: 0, y: 0, width: CGFloat(pw), height: a.minY)); UIRectFill(CGRect(x: 0, y: a.maxY, width: CGFloat(pw), height: CGFloat(ph) - a.maxY)); web?.paint(ctx) } else { UIRectFill(CGRect(x: 0, y: 0, width: pw, height: ph)) }
         for i in items { Panel.draw(i, ctx) }
+        corners()
+    }
+    /// The curved handles in the lower corners: hold one and drag to change the size.
+    func corners() {
+        if !chrome { return }
+        let W = CGFloat(pw), H = CGFloat(ph), m: CGFloat = 13, e: CGFloat = 40
+        for left in [true, false] {
+            func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: left ? x : W - x, y: H - y) }
+            let p = UIBezierPath(); p.move(to: at(m, e + 18)); p.addLine(to: at(m, m + 30)); p.addQuadCurve(to: at(m + 30, m), controlPoint: at(m, m)); p.addLine(to: at(e + 18, m)); p.lineCapStyle = .round
+            UIColor.black.withAlphaComponent(0.55).setStroke(); p.lineWidth = 14; p.stroke(); UIColor.white.setStroke(); p.lineWidth = 7; p.stroke()
+        }
     }
     static func draw(_ i: Item, _ ctx: CGContext) {
         if let b = i.bg { b.setFill(); UIBezierPath(roundedRect: i.rect, cornerRadius: min(i.corner, i.rect.height / 2)).fill() }
