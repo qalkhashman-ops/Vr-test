@@ -4,10 +4,21 @@ import UIKit
 final class Cfg: ObservableObject {
     static let it = Cfg()
     private let d = UserDefaults.standard
-    @Published var env = 4, mode = 0, hand = 0
-    @Published var ipd: Float = 60, lens: Float = 42, curve: Float = 1, lift: Float = -3.3
-    @Published var pinch: Float = 1, start: Float = 0.185, dim: Float = 0.6, lookWait: Float = 2.5
-    @Published var light = false, lookType = true, twoHands = true, dwell = false
+    @Published var env = 4
+    @Published var mode = 0
+    @Published var hand = 0
+    @Published var ipd: Float = 60
+    @Published var lens: Float = 42
+    @Published var curve: Float = 1
+    @Published var lift: Float = -3.3
+    @Published var pinch: Float = 1
+    @Published var start: Float = 0.185
+    @Published var dim: Float = 0.6
+    @Published var lookWait: Float = 2.5
+    @Published var light = false
+    @Published var lookType = true
+    @Published var twoHands = true
+    @Published var dwell = false
     static let hands = ["Shadow", "Glass", "Outline", "Bones", "White"], rooms = ["Cinema", "Night loft", "Zen void", "Station", "Rainy cabin"]
     private init() {
         func f(_ k: String, _ v: Float) -> Float { d.object(forKey: k) == nil ? v : d.float(forKey: k) }

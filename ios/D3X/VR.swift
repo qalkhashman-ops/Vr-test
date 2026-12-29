@@ -215,7 +215,7 @@ final class VRController: UIViewController {
         let open = apps.wheelOpen; hands.wantBoth = open
         let h = pointers.first { !$0.gaze && $0.active && (open ? $0.menu || $0.track.palmShown && panelAt($0.dir)?.p !== apps.wheel : $0.palmFor > palmHold) }
         if open { h?.menu = true }
-        func put(_ h: Pointer, _ snap: Bool) { guard let d = h.track.place(now) else { return }; let n = Geo.norm(d), y = Geo.wrap(Geo.rayYaw(n) + beside * 0.47), p = (Geo.rayPitch(n) + 0.07).clamped(-0.7, 0.8); let w = apps.wheel; if snap || abs(Geo.wrap(w.goalYaw - y)) + abs(w.goalPitch - p) > 0.05 { w.place(y, p, 0.95, snap: snap) } }
+        func put(_ h: Pointer, _ snap: Bool) { guard let d = h.track.place(now) else { return }; let n = Geo.norm(d), y = Geo.wrap(Geo.rayYaw(n) + beside * 0.47), p = (Geo.rayPitch(n) + 0.07).clamped(-0.7, 0.8); let w = apps.wheel!; if snap || abs(Geo.wrap(w.goalYaw - y)) + abs(w.goalPitch - p) > 0.05 { w.place(y, p, 0.95, snap: snap) } }
         if !open {
             if let h = h, !training, owner == nil { h.menu = true; h.palmFor = 0; h.dwell = 0; beside = Geo.wrap(Geo.rayYaw(h.track.place(now) ?? h.dir) - Geo.yawOf(head)) >= 0 ? -1 : 1; put(h, true); apps.openWheel(); linger = 1; tick() }
             return

@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import simd
 
 /// One Euro filter: heavy smoothing when nearly still, almost none when moving fast.
