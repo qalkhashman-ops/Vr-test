@@ -192,10 +192,10 @@ def curtain(x, y0, y1, z0, z1, mat, waves=7, deep=.05, open_=1):
     return mesh('curtain', v, f, mat, True)
 
 # ---------- the bed you lie in ----------
-def bed(frame, linen, throw, cushion, legs=True):
+def bed(frame, linen, throw, cushion, legs=True, head=None):
     box(-.98, .98, -.52, 1.72, .10, .34, frame, .02, 3); [box(x - .04, x + .04, y - .04, y + .04, 0, .11, plain('leg', (.10, .06, .03), .5), .005) for x in (-.86, .86) for y in (-.4, 1.6)]
     white = tex('rough_linen', .5, (1, .97, .92), bump=.25, val=1.5, sat=.35, sheen=.3, name='sheet'); m = box(-.92, .92, -.46, 1.66, .30, .62, white, .07, 6)
-    head = box(-1.06, 1.06, -.68, -.54, .10, 1.32, tex('velour_velvet', .6, (.52, .42, .36), bump=.2, sheen=.6, name='head'), .05, 5)
+    head = box(-1.06, 1.06, -.68, -.54, .10, 1.32, tex('velour_velvet', .6, (.52, .42, .36), bump=.2, sheen=.6, name='head') if head is None else tex('velour_velvet', .6, head, bump=.25, sheen=.5, sat=0, val=2.2, name='head'), .05, 5)
     solids = [m]; low = box(-.985, .985, -.52, 1.725, .02, .34, frame, .02); solids.append(low)
     if legs:                                                                    # your legs under the duvet
         for s in (-1, 1): solids += [tube((s * .13, -.05, .69), (s * .17, .62, .70), .088, white, .070), tube((s * .17, .62, .70), (s * .19, 1.20, .68), .070, white, .050), ball((s * .20, 1.26, .72), .062, white, (.9, 1.0, 1.75)), ball((s * .17, .62, .705), .074, white)]
@@ -463,7 +463,7 @@ def forest():
         o = box(-L / 2, L / 2, -2.0, 3.65, .03, .10, roof, 0); o.matrix_world = Matrix.Translation((s * E / 2, .8, R + .06 - math.tan(ang) * E / 2)) @ Matrix.Rotation(s * ang, 4, 'Y')
         for y in np.arange(-1.9, 3.7, .55): o = box(-L / 2, L / 2, -.035, .035, -.09, .03, dark, .008); o.matrix_world = Matrix.Translation((s * E / 2, y, R + .06 - math.tan(ang) * E / 2)) @ Matrix.Rotation(s * ang, 4, 'Y')
     box(-.06, .06, -2.0, 3.65, R - .14, R + .06, dark, .01)
-    bed(dark, tex('waffle_pique_cotton', .30, (1, .95, .88), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.62, .72, .42), bump=1, val=3.6, sat=.5, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.62, .36, .16), bump=.6, uv=True, name='cord'))
+    bed(dark, tex('waffle_pique_cotton', .30, (1, .95, .88), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.62, .72, .42), bump=1, val=3.6, sat=.5, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.62, .36, .16), bump=.6, uv=True, name='cord'), head=(.16, .24, .13))
     r = grid(3.0, 1.2, 60, 30, (0, 2.32, .012), tex('quatrefoil_jacquard_fabric', .8, (.62, .60, .42), bump=.5, uv=True, name='rug')); soft(r, .014, .008, .3, 0); beside(lw=17)
     cu = sheer(see=.30)
     for s in (-1, 1): drape([(s * 2.12, 2.92), (s * 2.12, 1.75)], .05, Z - .03, cu, .045, 8, (1.05, .22)); drape([(s * 2.12, -1.40), (s * 2.12, -.35)], .05, Z - .03, cu, .045, 8, (1.05, .22))
@@ -471,15 +471,15 @@ def forest():
     fairy([(-2.2, 2.90, Z - .06), (-.7, 2.90, Z - .06), (.7, 2.90, Z - .06), (2.2, 2.90, Z - .06)], 26, .28, .10); [fairy([(s * 2.12, 2.9, Z - .06), (s * 2.12, .9, Z - .06), (s * 2.12, -1.4, Z - .06)], 26, .28, .10) for s in (-1, 1)]
     model('potted_plant_02', (-1.95, 1.35, 0), 40, height=.62); model('potted_plant_01', (2.0, 1.75, 0), 40, height=.80)
     # the jungle
-    high = lambda x, y: -.62 + .20 * fract(x, y, 3.2, 3, 1) + .22 * smooth(5, 13, math.hypot(x, y)) * (1 + fract(x, y, 5, 2, 4)); inside = lambda x, y: abs(x) < 2.6 and -2.0 < y < 3.45
+    high = lambda x, y: -.62 + .20 * fract(x, y, 3.2, 3, 1) + .22 * smooth(5, 13, math.hypot(x, y)) * (1 + fract(x, y, 5, 2, 4)) + 2.3 * smooth(9, 21, math.hypot(x, y)); inside = lambda x, y: abs(x) < 2.6 and -2.0 < y < 3.45
     terrain('ground', high, .5, 24, 90, 160, tex('forest_ground_04', 2.4, (.62, .60, .48), bump=.9, depth=.04, shine=.7, name='soil'))
-    near = ring(2.9, 7.5, high, keep=inside); mid = ring(5, 13, high, keep=inside); far = ring(8.5, 19, high)
+    near = ring(2.9, 7.5, high, keep=inside); mid = ring(5, 13, high, keep=inside); far = ring(8.5, 20, high)
     scatter('rock_moss_set_01', 9, ring(4.6, 11, high, keep=inside, sink=.25), (.5, 1.1)); scatter('rock_moss_set_02', 12, ring(3.6, 9, high, keep=inside, sink=.12), (.3, .6))
-    scatter('fern_02', 120, near, (.55, 1.05), tilt=10); scatter('fern_02', 120, mid, (.7, 1.3), tilt=10); scatter('anthurium_botany_01', 46, near, (.6, 1.15), [0, 1, 3]); scatter('calathea_orbifolia_01', 40, near, (.45, .8), [0, 1, 2]); scatter('shrub_02', 26, mid, (1.1, 2.1)); scatter('didelta_spinosa', 12, mid, (1.5, 2.6), [1, 2]); scatter('celandine_01', 60, near, (.22, .4))
+    scatter('fern_02', 120, near, (.55, 1.05), tilt=10); scatter('fern_02', 120, mid, (.7, 1.3), tilt=10); scatter('anthurium_botany_01', 46, near, (.6, 1.15), [0, 1, 3]); scatter('calathea_orbifolia_01', 40, near, (.45, .8), [0, 1, 2]); scatter('fern_02', 110, far, (.9, 1.6), tilt=10); scatter('shrub_02', 40, far, (1.4, 2.6)); scatter('shrub_02', 22, mid, (1.1, 2.1)); scatter('didelta_spinosa', 12, mid, (1.5, 2.6), [1, 2]); scatter('celandine_01', 60, near, (.22, .4))
     scatter('grass_medium_01', 170, near, (.18, .42), [1, 9, 10, 0, 2]); scatter('dry_branches_medium_01', 14, near, None, tilt=0)
     model('dead_tree_trunk_02', (-4.6, 5.4, high(-4.6, 5.4) - .15), 28, size=5.2); model('tree_stump_01', (4.3, 4.2, high(4.3, 4.2) - .08), 50, size=1.6)
     for x, y, h, t in ((-5.2, 7.6, 10, 20), (6.4, 6.2, 11, 130), (1.6, 10.8, 13, 220), (-7.8, 1.5, 11, 300), (7.6, -1.2, 10, 70), (-3.4, 13, 14, 10), (4.6, 14, 13, 160), (0, -8, 12, 80), (-6, -6, 12, 190)): model('island_tree_01', (x, y, high(x, y) - .3), t, height=h, quiet=True)
-    palmish = [(-3.9, 4.6, 4.2, 1.2, 40), (4.9, 7.8, 6.4, 1.4, 300), (-6.8, 10, 7.5, 1.6, 90), (3.4, -4.4, 5, 1.0, 200)]
+    palmish = [(-3.9, 4.6, 4.2, 1.2, 40), (4.9, 7.8, 6.4, 1.4, 300), (-6.8, 10, 7.5, 1.6, 90), (3.4, -4.4, 5, 1.0, 200), (5.4, 3.0, 3.6, .9, 330), (-5.6, .4, 4.4, 1.0, 60), (1.2, 8.2, 5.2, 1.0, 250), (8.8, 11, 8, 1.4, 280)]
     for x, y, h, l, w in palmish: palm(x, y, high(x, y), h, l, w)
     say('jungle done')
     if DAY: sky('mossy_forest', 1.0, 150, (.86, .96, .92), .85, level=.42)
@@ -488,7 +488,7 @@ def forest():
 SAND = lambda x, y: -.16 - max(0., y - 4.2) * .115 + .035 * fract(x, y, 2.6, 4, 2) * smooth(1.5, 4, math.hypot(x, y) + .5) + .9 * smooth(9, 34, -y + abs(x) * .28) * (1 + .5 * fract(x, y, 9, 3, 5))
 def beach():
     wood = tex('oak_veneer_01', 1.2, (.72, .55, .40), bump=.25, name='pale'); platform(1.75, -1.0, 2.55, tex('wood_floor_deck', 1.6, (.92, .80, .66), bump=.5, name='deck'), 0)
-    bed(wood, tex('waffle_pique_cotton', .30, (1, .97, .93), bump=.7, val=1.6, sat=.2, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.42, .66, .72), bump=1, val=4.2, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.80, .52, .36), bump=.6, uv=True, name='cord')); beside(lw=16)
+    bed(wood, tex('waffle_pique_cotton', .30, (1, .97, .93), bump=.7, val=1.6, sat=.2, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.42, .66, .72), bump=1, val=4.2, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.80, .52, .36), bump=.6, uv=True, name='cord'), head=(.62, .54, .44)); beside(lw=16)
     # four posts with a cloth roof and thin curtains
     Z = 2.45; cu = sheer(see=.42)
     for x in (-1.62, 1.62):
@@ -501,16 +501,16 @@ def beach():
     fairy([(-1.62, 2.36, Z - .04), (0, 2.36, Z - .04), (1.62, 2.36, Z - .04)], 20, .25, .13)
     sand = tex('coast_sand_01', 2.6, (.98, .90, .80), bump=.8, depth=.03, name='sand'); terrain('sand', SAND, .6, 60, 170, 260, sand, index=7)
     # the bay: low green headlands far off on both sides
-    def hills(x, y): a = math.degrees(math.atan2(x, y)); d = math.hypot(x, y); w = smooth(24, 52, abs(a - 6)) ; return -1.6 + w * smooth(70, 130, d) * (15 + 13 * fract(x, y, 60, 4, 8)) * (1 - .5 * smooth(150, 260, d))
-    terrain('hills', hills, 62, 290, 70, 420, tex('forest_leaves_03' if 0 else 'aerial_grass_rock', 26, (.42, .60, .40), bump=1, depth=1.5, name='hills'), 20, 160); terrain('hills', hills, 62, 290, 70, 420, MAT['hills'], -160, -18)
+    def hills(x, y): a = math.degrees(math.atan2(x, y)); d = math.hypot(x, y); w = smooth(23, 56, abs(a - 6)); return -1.6 + w * smooth(70, 130, d) * (17 + 14 * fract(x, y, 60, 4, 8)) * (1 - .5 * smooth(150, 260, d))
+    terrain('hills', hills, 62, 290, 70, 420, tex('forest_leaves_03' if 0 else 'aerial_grass_rock', 26, (.42, .60, .40), bump=1, depth=1.5, name='hills'), 20, 160, index=7); terrain('hills', hills, 62, 290, 70, 420, MAT['hills'], -160, -18, index=7)
     for x, y, h, l, w in ((-3.7, 3.4, 5.6, 2.1, 35), (-4.6, 1.0, 6.8, 1.6, 60), (4.4, 2.6, 6.2, 2.4, -30), (5.8, .2, 7.4, 1.8, 10), (3.9, -3.0, 6, 1.2, 160), (-3.6, -3.6, 6.6, 1.4, 220), (-7.6, 4.2, 6.4, 2.2, 30), (8.6, 3.8, 7.0, 2.3, -20), (0.8, -5.4, 7.2, 1.2, 180), (-10, .8, 7.6, 1.6, 80), (10.8, 1.2, 7.2, 1.4, -70)): palm(x, y, SAND(x, y), h, l, w)
     back = lambda x, y: y > -2.6 + abs(x) * .22 or math.hypot(x, y) < 3.6
     scatter('shrub_02', 40, ring(4, 22, SAND, 95, 265, back), (.9, 1.9)); scatter('searsia_lucida', 12, ring(5, 18, SAND, 95, 265, back), (1.2, 2.2), [4, 3]); scatter('grass_medium_02', 90, ring(3.4, 11, SAND, 80, 280, lambda x, y: y > .5), (.3, .6)); scatter('anthurium_botany_01', 16, ring(3.6, 8, SAND, 110, 250, back), (.6, 1.0), [0, 1])
     for x, y, h, t in ((-6.8, 8.6, .8, 20), (-8.6, 9.8, 1.2, 130), (-7.9, 11.4, .7, 80), (9.4, 9.4, 1.0, 200), (11.2, 10.8, 1.5, 40)): model('coast_rocks_05', (x, y, SAND(x, y) - .25), t, height=h, quiet=True)
     model('dead_tree_trunk_02', (3.7, 6.6, SAND(3.7, 6.6) - .12), -24, size=2.8); model('lambis_shell', (.95, 3.5, SAND(.95, 3.5)), 40, size=.22); model('lambis_shell', (-1.2, 4.3, SAND(-1.2, 4.3)), 160, size=.17); model('folding_wooden_stool', (2.3, 1.7, SAND(2.3, 1.7)), 30, height=.42)
     for x, y, h in ((-2.1, 2.9, .38), (2.15, 3.0, .34), (-2.5, 4.9, .34), (2.7, 4.7, .36)): lantern(x, y, SAND(x, y), h, 15)
-    if DAY: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.92, .98, 1.04), 1, level=.62)
-    else: sky('kloofendal_overcast_puresky', 1.0, 30, (.40, .58, 1.0), .55, level=.050); area((-20, 60, 34), (0, 0, 0), 10, 10, 52000, (.60, .74, 1), 'sky')
+    if DAY: sky('kloofendal_48d_partly_cloudy_puresky', 1.0, 150, (1, 1, 1), 1, level=.50)
+    else: sky('kloofendal_overcast_puresky', 1.0, 30, (.40, .58, 1.0), .55, level=.046); area((-20, 60, 34), (0, 0, 0), 10, 10, 15000, (.60, .74, 1), 'sky')
 
 def penguin(x, y, z, turn, h=.62):
     back, belly, beak = plain('pback', (.012, .014, .020), .55, sheen=.3), plain('pbelly', (.86, .86, .84), .7, sheen=.3), plain('pbeak', (.85, .34, .06), .5); M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(h, 4)
@@ -522,16 +522,17 @@ def penguin(x, y, z, turn, h=.62):
 def ridge(x, y, size, seed): return noise.ridged_multi_fractal(Vector((x / size, y / size, seed)), .95, 2.1, 7, .9, 2.0, noise_basis='PERLIN_ORIGINAL')
 def ICE(x, y):
     d = math.hypot(x, y); a = math.degrees(math.atan2(x, y)); near = .10 * fract(x, y * 2.6, 3.5, 4, 3) + .35 * fract(x, y, 16, 3, 6) * smooth(5, 22, d)
-    return -.10 + near * smooth(2.0, 4.5, d) + smooth(80, 240, d) * (16 + 34 * ridge(x, y, 95, 2.6)) * (.55 + .45 * math.cos(math.radians(a * 1.7 + 30)) ** 2) + 1.4 * smooth(25, 80, d) * fract(x, y, 40, 3, 9)
+    return -.10 + near * smooth(2.0, 4.5, d) + smooth(80, 240, d) * (26 + 66 * ridge(x, y, 105, 2.6)) * (.55 + .45 * math.cos(math.radians(a * 1.7 + 30)) ** 2) + 1.4 * smooth(25, 80, d) * fract(x, y, 40, 3, 9)
 def snowmat():
+    if 'snow' in MAT: return MAT['snow']
     m = tex('snow_02', 2.2, (.97, .985, 1.0), rough=.55, bump=.8, depth=.04, val=1.25, sat=.3, name='snow'); nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Subsurface Weight'].default_value = 0
     g = nt.nodes.new('ShaderNodeNewGeometry'); s = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(g.outputs['True Normal'], s.inputs[0]); tc = nt.nodes.new('ShaderNodeTexNoise'); tc.inputs['Scale'].default_value = .09; tc.inputs['Detail'].default_value = 8; nt.links.new(g.outputs['Position'], tc.inputs['Vector']); ad = nt.nodes.new('ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = .30; ad.inputs[2].default_value = -.15; nt.links.new(tc.outputs[0], ad.inputs[0]); su = nt.nodes.new('ShaderNodeMath'); nt.links.new(s.outputs[2], su.inputs[0]); nt.links.new(ad.outputs[0], su.inputs[1])
     r = nt.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = .60; r.inputs[2].default_value = .72; r.inputs[3].default_value = 1; r.inputs[4].default_value = 0; nt.links.new(su.outputs[0], r.inputs[0]); old = b.inputs['Base Color'].links[0].from_socket; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; nt.links.new(r.outputs[0], mx.inputs['Factor']); nt.links.new(old, mx.inputs[6]); mx.inputs[7].default_value = (.055, .062, .080, 1); nt.links.new(mx.outputs[2], b.inputs['Base Color']); return m
 def ice():
     snow = snowmat(); wood = tex('dark_wooden_planks', 1.4, (.86, .66, .50), bump=.4, name='bedwood'); platform(2.0, -1.25, 2.7, tex('wood_floor_deck', 1.6, (.66, .54, .44), bump=.6, name='deck'), 0)
-    bed(wood, tex('waffle_pique_cotton', .30, (.96, .97, 1), bump=.7, val=1.55, sat=.2, sheen=.2, uv=True, name='duvet'), tex('curly_teddy_natural', .35, (1, .93, .84), bump=1, val=1.25, sat=.6, sheen=.6, uv=True, name='throw'), tex('knitted_fleece', .3, (1, .34, .22), bump=.8, val=4, sat=.5, uv=True, name='cord')); beside(lw=24)
+    bed(wood, tex('waffle_pique_cotton', .30, (.96, .97, 1), bump=.7, val=1.55, sat=.2, sheen=.2, uv=True, name='duvet'), tex('curly_teddy_natural', .35, (1, .93, .84), bump=1, val=1.25, sat=.6, sheen=.6, uv=True, name='throw'), tex('knitted_fleece', .3, (1, .34, .22), bump=.8, val=4, sat=.5, uv=True, name='cord'), head=(.30, .34, .42)); beside(lw=26)
     r = grid(2.9, 1.0, 60, 30, (0, 2.18, .012), tex('curly_teddy_natural', .5, (.92, .84, .74), bump=1, uv=True, name='fur')); soft(r, .03, .02, .2, 1)
-    terrain('snow', ICE, .6, 420, 260, 420, snow, index=7)
+    terrain('snow', ICE, .6, 460, 280, 460, snow, index=7)
     # snow blown up against the deck, and a low wall of snow blocks behind the bed
     for k in range(46): a = random.uniform(0, 2 * math.pi); x, y = 2.25 * math.cos(a), .72 + 2.25 * math.sin(a); x, y = max(-2.25, min(2.25, x * 1.25)), max(-1.5, min(2.95, .72 + (y - .72) * 1.2)); ball((x, y, -.10), random.uniform(.16, .34), snow, (1.5, 1.4, .55), 18)
     block = tex('snow_02', 1.2, (.90, .95, 1.0), rough=.6, bump=.9, depth=.03, val=1.2, sat=.3, name='block')
@@ -540,24 +541,24 @@ def ice():
         for k in range(n): a = math.radians(108 + 144 * (k + (.5 if row % 2 else 0)) / n); rr = 2.75 - .05 * row; x, y = rr * math.sin(a), rr * math.cos(a) + .2; o = box(-.27, .27, -.15, .15, 0, .30, block, .035, 3); o.matrix_world = Matrix.Translation((x, y, -.12 + row * .295 + random.uniform(-.008, .008))) @ Matrix.Rotation(-a + random.uniform(-.03, .03), 4, 'Z')
     for x, y, h in ((-2.5, 3.2, .42), (2.55, 3.1, .40), (-3.6, 5.2, .36), (3.9, 4.9, .38), (-1.75, 2.45, .30)): lantern(x, y, max(ICE(x, y), 0 if abs(x) < 2 and y < 2.7 else -9), h, 26)
     # a small fire in a ring of stones
-    F = (1.05, 4.3); z = ICE(*F); model('stone_fire_pit', (*F, z - .06), 20, size=1.25); bark = tex('pine_bark', .6, (.75, .55, .42), bump=1, uv=True, depth=.02, name='bark'); ember = glow('ember', (1, .22, .03), 14)
+    F = (3.55, 3.05); z = ICE(*F); model('stone_fire_pit', (*F, z - .06), 20, size=1.25); bark = tex('pine_bark', .6, (.75, .55, .42), bump=1, uv=True, depth=.02, name='bark'); ember = glow('ember', (1, .22, .03), 14)
     for a in (0, 62, 121): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); tube((F[0] - .30 * c, F[1] - .30 * s, z + .10), (F[0] + .30 * c, F[1] + .30 * s, z + .20), .05, bark, n=16)
     for i in range(46): o = ball((F[0] + random.uniform(-.24, .24), F[1] + random.uniform(-.24, .24), z + random.uniform(.04, .10)), random.uniform(.012, .034), ember if i % 2 else plain('coal', (.02, .015, .013), .9), (1.2, 1, .7), 8); o.lightgroup = 'lamp'
-    lamp((F[0], F[1], z + .50), 150, (1, .46, .16), .14); model('folding_wooden_stool', (2.35, 4.1, ICE(2.35, 4.1) - .02), 70, height=.42)
-    for x, y, t, h in ((-4.6, 7.0, 160, .66), (-5.4, 7.7, 205, .72), (-3.9, 8.0, 130, .60), (-5.0, 8.9, 185, .68), (-6.4, 7.1, 230, .42), (5.6, 9.6, 150, .68), (6.4, 10.3, 200, .64)): penguin(x, y, ICE(x, y) - .02, t, h)
-    for x, y, w, h, t in ((-13, 22, 3.2, 2.6, 20), (17, 27, 4.4, 3.8, 50), (-26, 38, 7, 6, 10), (30, 55, 10, 9, 70), (5, 46, 5, 3.4, 30)):          # leaning blocks of old ice
-        o = ball((x, y, ICE(x, y)), 1, plain('oldice', (.50, .72, .86), .22, trans=0, coat=.6), (w / 2, w / 2.6, h), 40)
-        for vv in o.data.vertices: q = noise.cell_vector(vv.co * (2.2 / w)) ; n_ = noise.noise(vv.co * (3.2 / w)); vv.co *= .86 + .26 * q.x + .10 * n_
-        o.rotation_euler = (.1, .2, math.radians(t))
-        for pp in o.data.polygons: pp.use_smooth = False
-    if DAY: sky('snow_field_puresky', 1.0, 200, (.92, .97, 1.05), 1, level=.66)
-    else: sky('qwantani_night_puresky', 1.0, 210, (.62, .80, 1.0), .9, level=.022); area((-40, 70, 60), (0, 10, 0), 16, 16, 90000, (.30, .95, .70), 'sky'); area((50, 30, 60), (0, 10, 0), 16, 16, 40000, (.45, .62, 1), 'sky')
+    lamp((F[0], F[1], z + .50), 150, (1, .46, .16), .14); model('folding_wooden_stool', (4.35, 2.2, ICE(4.35, 2.2) - .02), 70, height=.42)
+    for x, y, t, h in ((-3.9, 5.2, 150, .72), (-4.8, 5.7, 205, .78), (-3.3, 6.3, 120, .66), (-4.3, 6.9, 185, .74), (-5.6, 5.0, 235, .44), (3.0, 7.6, 160, .72), (3.8, 8.3, 200, .66)): penguin(x, y, ICE(x, y) - .02, t, h)
+    berg = snowmat(); berg = bpy.data.materials['snow'].copy(); [setattr(nd.inputs[7], 'default_value', (.30, .58, .74, 1)) for nd in berg.node_tree.nodes if nd.type == 'MIX' and not nd.inputs[7].is_linked and nd.inputs[7].default_value[2] < .1]
+    for x, y, w, h, t in ((-19, 40, 9, 6.5, 20), (26, 52, 14, 10, 50), (-44, 62, 20, 14, 10), (62, 80, 24, 17, 70), (6, 74, 15, 8, 30)):          # leaning blocks of old ice
+        n = 150; vs = [(w * (i / n - .5), w * .7 * (j / n - .5), 0) for j in range(n + 1) for i in range(n + 1)]; fs = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]; o = mesh('berg', vs, fs, berg, True)
+        for vv in o.data.vertices: u, q = vv.co.x / w * 2, vv.co.y / w / .7 * 2; e = max(abs(u + .12 * fract(vv.co.x, vv.co.y, w * .3, 3, t)), abs(q + .12 * fract(vv.co.y, vv.co.x, w * .3, 3, t + 1))); vv.co.z = -1.2 + (h * (.72 + .30 * u + .22 * fract(vv.co.x, vv.co.y, w * .45, 4, t)) + 1.2) * (1 - smooth(.62, .80, e))
+        o.location = (x, y, ICE(x, y)); o.rotation_euler.z = math.radians(t)
+    if DAY: sky('snow_field_2_puresky', 1.0, 200, (.92, .98, 1.07), 1.15, level=.50)
+    else: sky('qwantani_night_puresky', 1.0, 210, (.62, .80, 1.0), .9, level=.022); area((-40, 70, 60), (0, 10, 0), 16, 16, 9000, (.34, .95, .74), 'sky'); area((50, 30, 60), (0, 10, 0), 16, 16, 7000, (.45, .62, 1), 'sky')
 
 def lake():
     W_ = -.62; dark = tex('dark_wooden_planks', 1.4, (.80, .62, .48), bump=.4, name='bedwood'); platform(2.1, -1.5, 3.5, tex('wood_floor_deck', 1.6, (.58, .47, .38), bump=.6, shine=.6, name='deck'), 1.6)
     for x in (-2.1, 2.1):
         for y in (-1.3, .9, 3.4): tube((x, y, -1.6), (x, y, .55 if y > 3 else .30), .075, dark, n=18)
-    bed(dark, tex('waffle_pique_cotton', .30, (.98, .95, .90), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.86, .42, .20), bump=1, val=4, sat=.45, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.24, .36, .34), bump=.6, uv=True, name='cord')); beside(lw=20)
+    bed(dark, tex('waffle_pique_cotton', .30, (.98, .95, .90), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (.86, .42, .20), bump=1, val=4, sat=.45, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.24, .36, .34), bump=.6, uv=True, name='cord'), head=(.17, .20, .26)); beside(lw=20)
     r = grid(2.9, 1.3, 60, 30, (0, 2.42, .012), tex('quatrefoil_jacquard_fabric', .8, (.42, .50, .52), bump=.5, uv=True, name='rug')); soft(r, .014, .008, .3, 0)
     for x, y, h in ((-1.8, 3.15, .38), (1.8, 3.15, .36), (-1.85, 1.0, .30)): lantern(x, y, 0, h, 17)
     lantern(1.85, 1.25, 0, .38, 12, wood=True); fairy([(-2.1, 3.4, .52), (-2.1, .9, .30)], 12, .2, .06); fairy([(2.1, 3.4, .52), (2.1, .9, .30)], 12, .2, .06)
@@ -566,11 +567,11 @@ def lake():
         d = math.hypot(x, y); a = math.degrees(math.atan2(x, y)); edge = 62 + 16 * math.sin(math.radians(a * 2.1 + 40)) + 9 * fract(x, y, 26, 3, 3); point = math.hypot((x + 17) / 1.0, (y - 21) / .62); left = 2.3 * smooth(11.5, 3.5, point + 1.6 * fract(x, y, 4, 3, 2)); behind = 2.0 * smooth(9, 17, -y + abs(x) * .25 + 2 * fract(x, y, 6, 2, 1))
         land = smooth(edge, edge + 14, d) * 3.2 + max(0, d - edge) * .16 * (1 + .5 * fract(x, y, 45, 3, 5)); mount = smooth(170, 420, d) * (52 + 92 * ridge(x, y, 210, 7.7)) * (.35 + .65 * math.cos(math.radians(a * .9 - 12)) ** 2)
         return W_ - .9 + max(left + (.5 if left > .4 else 0), behind, land + mount) + .10 * fract(x, y, 2, 3, 7)
-    moss = tex('forest_ground_04', 3.2, (.50, .54, .40), bump=.9, depth=.05, name='shore'); terrain('shore', shore, 7, 640, 240, 520, moss)
+    moss = tex('forest_ground_04', 3.2, (.86, .92, .66), bump=.9, depth=.05, name='shore'); terrain('shore', shore, 7, 175, 200, 480, moss, index=7); terrain('mountains', shore, 170, 640, 120, 520, tex('aerial_grass_rock', 40, (.55, .72, .52), bump=1, depth=2, name='mount'))
     dry = lambda x, y: shore(x, y) < W_ + .22; need('fir_tree_01'); need('fir_sapling_medium')
-    scatter('fir_tree_01', 17, ring(16, 34, shore, -62, -18, dry, .2), (7, 13), [2], 2); scatter('fir_sapling_medium', 16, ring(14, 33, shore, -64, -16, dry, .1), (2.5, 6), [1, 2], 3); scatter('rock_moss_set_01', 15, ring(12, 30, shore, -66, -14, lambda x, y: not W_ - .35 < shore(x, y) < W_ + .5, .3), (.5, 1.3)); scatter('fern_02', 60, ring(13, 24, shore, -62, -18, dry), (.6, 1.1)); scatter('shrub_02', 24, ring(13, 28, shore, -62, -18, dry), (1, 1.8))
-    scatter('fir_tree_01', 26, ring(14, 34, shore, 120, 240, dry, .2), (8, 15), [2], 2); scatter('fern_02', 40, ring(12, 22, shore, 125, 235, dry), (.6, 1.1))
-    scatter('fir_tree_01', 900, ring(62, 190, shore, 0, 360, dry, .3), (9, 19), [2], 2); scatter('fir_sapling_medium', 500, ring(62, 130, shore, 0, 360, dry, .3), (6, 12), [2], 3); scatter('fir_tree_01', 700, ring(180, 340, shore, -95, 95, lambda x, y: shore(x, y) > 60 or dry(x, y), .3), (13, 22), [2], 2)
+    scatter('fir_tree_01', 17, ring(16, 34, shore, -62, -18, dry, .2), (7, 13), [1], 2); scatter('fir_sapling_medium', 16, ring(14, 33, shore, -64, -16, dry, .1), (2.5, 6), [0, 1], 3); scatter('rock_moss_set_01', 15, ring(12, 30, shore, -66, -14, lambda x, y: not W_ - .35 < shore(x, y) < W_ + .5, .3), (.5, 1.3)); scatter('fern_02', 60, ring(13, 24, shore, -62, -18, dry), (.6, 1.1)); scatter('shrub_02', 24, ring(13, 28, shore, -62, -18, dry), (1, 1.8))
+    scatter('fir_tree_01', 26, ring(14, 34, shore, 120, 240, dry, .2), (8, 15), [1], 2); scatter('fern_02', 40, ring(12, 22, shore, 125, 235, dry), (.6, 1.1))
+    scatter('fir_tree_01', 900, ring(62, 190, shore, 0, 360, dry, .3), (10, 20), [1], 2); scatter('fir_sapling_medium', 500, ring(62, 130, shore, 0, 360, dry, .3), (6, 12), [0, 1], 3); scatter('fir_tree_01', 700, ring(180, 340, shore, -95, 95, lambda x, y: shore(x, y) > 60 or dry(x, y), .3), (13, 22), [1], 2)
     scatter('rock_moss_set_01', 60, ring(55, 95, shore, -120, 120, lambda x, y: not W_ - .3 < shore(x, y) < W_ + .5, .3), (.8, 2.2))
     if DAY: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.88, .96, 1.04), 1, level=.50)
     else: sky('kloofendal_misty_morning_puresky', 1.0, 0, (.36, .56, 1.0), .6, level=.036)
@@ -597,9 +598,11 @@ S.frame_set(1); say('render', W, SPP, SIDE); bpy.ops.render.render(); say('rende
 def load(n):
     f = [x for x in sorted(os.listdir(OUT)) if x.startswith(n) and x.endswith('.exr')][0]; i = bpy.data.images.load(f'{OUT}/{f}'); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); a = a.reshape(i.size[1], i.size[0], 4)[::-1, :, :3].copy(); bpy.data.images.remove(i); os.remove(f'{OUT}/{f}'); return np.nan_to_num(a)
 L = {g: load(g) for g in GROUPS}; envp = load('env'); al = load('alpha')[..., :1]
-back = envp * (1 - al); far = np.minimum(load('far')[..., :1], 1e5); index = load('index')[..., :1]; far[al < .5] = 1e5
+back = envp if WILD else envp * (1 - al); far = np.minimum(load('far')[..., :1], 1e5); index = load('index')[..., :1]; far[al < .5] = 1e5
 if WILD:                                                                       # haze: the further, the more it takes the colour of the sky above the horizon
-    h_ = envp.shape[0]; w_ = envp.shape[1]; band = envp[int(h_ * .40):int(h_ * .485)].mean(0); band = np.stack([np.convolve(np.r_[band[-w_ // 6:, c], band[:, c], band[:w_ // 6, c]], np.ones(w_ // 6) / (w_ // 6), 'same')[w_ // 6:-(w_ // 6)] for c in range(3)], 1)[None]
+    h_ = envp.shape[0]; w_ = envp.shape[1]; a_, b_ = int(h_ * .22), int(h_ * .488); up = np.exp(-((b_ - np.arange(a_, b_)) / h_ / .10))[:, None, None]; k_ = w_ // 5
+    wrap = lambda c: np.convolve(np.r_[c[-k_:], c, c[:k_]], np.hanning(k_ * 2 - 1), 'same')[k_:-k_]
+    see = (up * (1 - al[a_:b_])).sum(0)[:, 0]; band = np.stack([wrap((up[..., 0] * envp[a_:b_, :, c]).sum(0)) for c in range(3)], 1) / (wrap(see)[:, None] + 1e-4); band = band[None]; say('haze', band.mean((0, 1)))
     reach = {'forest': 38, 'beach': 210, 'ice': 420, 'lake': 190}[ROOM]; mist = (1 - np.exp(-np.maximum(far - 3, 0) / reach)) * al; keep = 1 - mist
     for g in ('lamp', 'fire'): L[g] *= keep
     L['sky'] = L['sky'] * keep + band * mist
@@ -615,7 +618,9 @@ rng = np.random.default_rng(1); pic = srgb(film(base)); pic += rng.uniform(-.5, 
 k = max(1, W // 2048)
 def small(a): h, w = a.shape[:2]; return a[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, -1).mean((1, 3))
 lum = lambda a: a @ np.array([.3, .6, .1], np.float32); tot = small(lum(base)[..., None])[..., 0] + 1e-5
+if WILD:                                                                       # ground that lies under the water counts as water
+    el = (.5 - (np.arange(al.shape[0]) + .5) / al.shape[0]) * math.pi; under = EYE + far * np.sin(el)[:, None, None] < {'beach': -.66, 'lake': -.62}.get(ROOM, -999)
 if WILD:                                                                       # lamp share, how far away (0 near, 1 beyond 9 m), open sky / open ground that weather may paint on
-    m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(np.clip((far - 2.6) / 6.4, 0, 1))[..., 0], small(np.where(index == 7, .55, 0) * al + (1 - al))[..., 0]], 2)
+    m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(np.clip((far - 2.6) / 6.4, 0, 1))[..., 0], small(np.where(index == 7, np.where(under, 1, .55), 0) * al + (1 - al))[..., 0]], 2)
 else: m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2)
 save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
