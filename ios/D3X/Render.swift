@@ -11,7 +11,7 @@ final class Prog {
         for (type, src) in [(GL_VERTEX_SHADER, vs), (GL_FRAGMENT_SHADER, fs)] {
             let s = glCreateShader(GLenum(type)); src.withCString { p in var q: UnsafePointer<GLchar>? = p; glShaderSource(s, 1, &q, nil) }; glCompileShader(s)
             var ok: GLint = 0; glGetShaderiv(s, GLenum(GL_COMPILE_STATUS), &ok)
-            if ok == 0 { var log = [GLchar](repeating: 0, count: 2048); glGetShaderInfoLog(s, 2048, nil, &log); NSLog("D3X shader problem: %@", String(cString: log)) }
+            if ok == 0 { var log = [GLchar](repeating: 0, count: 2048); glGetShaderInfoLog(s, 2048, nil, &log); fputs("D3X shader problem: \(String(cString: log))\n", stderr) }
             glAttachShader(id, s)
         }
         glLinkProgram(id)
@@ -29,7 +29,7 @@ final class Prog {
 final class Render {
     let ctx: EAGLContext; private let layer: CAEAGLLayer
     private var fb: GLuint = 0, rb: GLuint = 0, w = 1, h = 1
-    private let SW = 1600, SH = 1312; private var envN = 1000
+    private let SW = Demo.on ? 720 : 1600, SH = Demo.on ? 590 : 1312; private var envN = Demo.on ? 140 : 1000      // the simulator has no graphics chip
     private let env: Prog, panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
     private var envTex: [GLuint] = [0, 0], envFbo: [GLuint] = [0, 0], eyeTex: [GLuint] = [0, 0], eyeFbo: [GLuint] = [0, 0], camTex: GLuint = 0
     private var view: [[Float]] = [[0, 0, 1, 1], [0, 0, 1, 1]]
@@ -72,7 +72,7 @@ final class Render {
 
     func draw(_ vr: VRController, _ now: Double) {
         EAGLContext.setCurrent(ctx); if fb == 0 { return }
-        fpsN += 1; if now - fpsT > 1 { fps = fpsN; fpsN = 0; fpsT = now; slow = fps > 5 && fps < 50 ? slow + 1 : 0; if slow >= 3 && envN > 600 { envN = max(500, envN - 200); slow = 0; rooms() } }
+        fpsN += 1; if now - fpsT > 1 { fps = fpsN; fpsN = 0; fpsT = now; slow = fps > 5 && fps < 50 && !Demo.on ? slow + 1 : 0; if slow >= 3 && envN > 600 { envN = max(500, envN - 200); slow = 0; rooms() } }
         let cfg = Cfg.it, head = vr.headSoon, list = vr.panels
         for p in list where !p.dead { p.upload(now) }
         if cfg.mode == 2, let px = vr.hands.latest { vr.hands.latest = nil
@@ -138,7 +138,8 @@ final class Render {
             lens.f2("uMid", Float(w) / 2 + (eye == 0 ? -1 : 1) * cfg.ipd / 2 * mm, Float(h) / 2 + cfg.lift * mm); lens.f4("uView", view[eye]); lens.f2("uScale", 1 / (mm * cfg.lens), 1 / (mm * cfg.lens))
             glBindTexture(GLenum(GL_TEXTURE_2D), eyeTex[eye]); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
         }
-        glDisable(GLenum(GL_SCISSOR_TEST)); glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.presentRenderbuffer(Int(GL_RENDERBUFFER))
+        glDisable(GLenum(GL_SCISSOR_TEST)); if Demo.on { Demo.log("frame \(w)x\(h) gl \(glGetError()) fb \(glCheckFramebufferStatus(GLenum(GL_FRAMEBUFFER)) == GLenum(GL_FRAMEBUFFER_COMPLETE)) took \(Int((CACurrentMediaTime() - now) * 1000)) ms", 40) }
+        glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.presentRenderbuffer(Int(GL_RENDERBUFFER))
     }
     /// The hand is drawn in a plane that faces the eyes, so it keeps its shape anywhere in view.
     private func drawHand(_ js: [V3], _ head: M3) {

@@ -72,7 +72,8 @@ final class SignIn: UIViewController {
 enum Demo {
     static let name = ProcessInfo.processInfo.environment["D3X_DEMO"] ?? ""
     static var on: Bool { !name.isEmpty }
-    private static var t0 = 0.0, did = 0
+    private static var t0 = 0.0, did = 0, count = 0
+    static func log(_ s: String, _ every: Int = 1) { count += 1; if count == 1 || count % every == 0 { fputs("D3X \(s)\n", stderr) } }
     static func begin(_ vr: VRController) { t0 = CACurrentMediaTime() }
     static func step(_ vr: VRController, _ now: Double) {
         if !on { return }
@@ -86,7 +87,7 @@ enum Demo {
             case "wheel": vr.apps.launcher(); vr.apps.wheel.place(0, 0, 0.95); vr.apps.openWheel()
             default: vr.apps.settings() } }
         if did == 1 && t > 14 { did = 2; if name == "keys", let w = vr.panels.last(where: { $0.web != nil })?.web { w.view.evaluateJavaScript("(()=>{const e=document.querySelector('input[type=text],input[type=search],input[name=q],textarea');if(!e)return 'none';const r=e.getBoundingClientRect();return [r.left+r.width/3,r.top+r.height/2]})()") { r, _ in if let a = r as? [NSNumber] { let x = CGFloat(a[0].doubleValue) * 1.5, y = CGFloat(a[1].doubleValue) * 1.5 + 128; w.down(x, y); w.up(x, y, cancel: false); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { for c in "hallp" { w.type(String(c)) }; w.type("\u{8}"); w.type("o d3x") } } } } }
-        if did == 2 && t > 24 { did = 3; for p in vr.panels { if let w = p.web { NSLog("D3X page %@: %d copies, %.0f ms each, %@, %d frames, title %@", p.id, w.shots, w.shotTime / Double(max(w.shots, 1)) * 1000, w.seen, w.films, w.view.title ?? "") } }; NSLog("D3X screen %d per second", vr.fps) }
+        if did == 2 && t > 24 { did = 3; for p in vr.panels { if let w = p.web { log("page \(p.id): \(w.shots) copies, \(Int(w.shotTime / Double(max(w.shots, 1)) * 1000)) ms each, \(w.seen), \(w.films) frames, title \(w.view.title ?? "")") } }; log("screen \(vr.fps) per second") }
         let k: Float = 0.092, open: [Float] = [0, 0, -0.32, 0.17, -0.60, 0.40, -0.80, 0.62, -0.96, 0.80, -0.30, 0.92, -0.40, 1.28, -0.45, 1.50, -0.49, 1.70, -0.06, 0.98, -0.09, 1.38, -0.11, 1.64, -0.13, 1.86, 0.16, 0.93, 0.18, 1.30, 0.19, 1.54, 0.20, 1.74, 0.36, 0.82, 0.44, 1.10, 0.48, 1.28, 0.51, 1.44]
         for (i, x) in [(0, Float(0.17)), (1, Float(-0.24))] where !(name == "keys" && i == 0) { let p = vr.pointers[i], s: Float = i == 0 ? 1 : -1; p.seen = now; p.demo = (0..<21).map { V3(x + open[$0 * 2] * k * s, -0.09 + (open[$0 * 2 + 1] - 0.7) * k, -0.45) }; p.dir = Geo.norm(p.demo![8] + V3(0, 0.03, 0)) }
     }
