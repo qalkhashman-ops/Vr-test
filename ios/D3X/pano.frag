@@ -59,7 +59,7 @@ void main(){
     if(uRoom==8&&glass>.02){vec3 w=drops(vec2(yaw,d.y));vec2 v=u+w.xy*vec2(.010,-.012)*glass;if(textureLod(uMap,v,0.).g>.8)u=v;m.r*=1.;c=pow(textureLod(uPano,u,0.).rgb,vec3(2.2));c*=1.+w.z*.25*glass;float s=0.;for(int i=0;i<2;i++){float k=float(i);vec2 g=vec2((yaw+d.y*.05)*(60.+k*50.),d.y*(5.+k*4.)+uTime*(4.4-k));s+=smoothstep(.42,.1,abs(fract(g.x)-.5))*smoothstep(.0,.06,fract(g.y+h1(floor(g.x))*9.))*smoothstep(.32,.05,fract(g.y+h1(floor(g.x))*9.))*step(.55,h1(floor(g.x)+k*41.));}c+=vec3(.55,.68,.85)*s*(.020+.05*uDay)*glass;}
     else c=pow(textureLod(uPano,u,0.).rgb,vec3(2.2));
     float lamps=uDim/.6;c*=1.-m.r*(1.-lamps)*(1.-uDay*.3);
-    if(uRoom==8){float f=.80+.20*vn(vec2(uTime*5.,1.))+.14*(vn(vec2(uTime*13.,4.))-.5);c*=1.+m.b*(f*1.06-1.)*2.;if(d.z<-.05){vec2 q=((uEye+d*((-4.40-uEye.z)/d.z)).xy-vec2(0.,-.86));c*=1.-.62*smoothstep(.52,.36,abs(q.x))*smoothstep(.50,.34,abs(q.y));}c+=flames(uEye,d,4.40,vec2(0.,-1.05),vec2(.40,.62));}
+    if(uRoom==8){float f=.80+.20*vn(vec2(uTime*5.,1.))+.14*(vn(vec2(uTime*13.,4.))-.5);c*=1.+m.b*(f*1.06-1.)*2.;if(d.z<-.05){vec2 q=((uEye+d*((-4.40-uEye.z)/d.z)).xy-vec2(0.,-.75));c*=mix(vec3(1.),vec3(.40,.15,.05),smoothstep(.54,.47,abs(q.x))*smoothstep(.39,.33,abs(q.y)));}c+=flames(uEye,d,4.40,vec2(0.,-1.07),vec2(.66,.80))*1.25;}
     if(uRoom==7){float bed=m.b*2.;c*=mix(1.,2.2,uDay*(1.-m.r));c+=vec3(.55,.68,1.)*bed*uBolt.x*.10*(.4+3.*c/(max(c.r,max(c.g,c.b))+.05)*.33);float open=smoothstep(.30,.80,m.g);if(open>.003){vec3 s=storm(uEye,d);s+=vec3(.55,.65,.80)*rain(d,yaw)*(.040+.05*uDay+.11*uBolt.x);c+=pow(max(s,0.),vec3(1.1))*open*1.25;}}
     c=pow(max(c,0.),vec3(.4545));}
   o=vec4(c*uFade+(h2(gl_FragCoord.xy+fract(uTime)*61.)-.5)/220.,1.);
