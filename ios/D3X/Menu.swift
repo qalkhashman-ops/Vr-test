@@ -5,7 +5,8 @@ import WebKit
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Demo.say("launched"); window = UIWindow(frame: UIScreen.main.bounds); let r = Home(rootView: MenuView()); r.rootView.home = r; window!.rootViewController = r; window!.makeKeyAndVisible()
-        if Demo.on && Demo.name != "menu" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r.start() } }
+        if Demo.name == "signin" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r.signIn("WhatsApp", "https://web.whatsapp.com", true) } }
+        else if Demo.on && Demo.name != "menu" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r.start() } }
         return true
     }
 }
@@ -31,7 +32,7 @@ struct MenuView: View {
                     HStack { site("YouTube", "https://m.youtube.com", false); site("WhatsApp", "https://web.whatsapp.com", true) }
                 }
                 box("Room") { list(Cfg.rooms, cfg.env) { cfg.env = $0 }; pick(["Night", "Day"], Binding(get: { cfg.light ? 1 : 0 }, set: { cfg.light = $0 == 1 })); slide("Room lights", $cfg.dim, 0...1, "\(Int(cfg.dim * 100))%") }
-                box("Hands") { list(Cfg.hands, cfg.hand) { cfg.hand = $0 }; pick(["One hand (faster)", "Two hands"], Binding(get: { cfg.twoHands ? 1 : 0 }, set: { cfg.twoHands = $0 == 1 })) }
+                box("Hands") { list(Cfg.hands, cfg.hand) { cfg.hand = $0 }; pick(["One hand (faster)", "Two hands"], Binding(get: { cfg.twoHands ? 1 : 0 }, set: { cfg.twoHands = $0 == 1 })); Text("Camera for hands").padding(.top, 4); pick(["Main", "Ultra-wide"], Binding(get: { cfg.wide ? 1 : 0 }, set: { cfg.wide = $0 == 1 })); Text(cfg.wide ? "Sees more, but hands are less exact." : "Best for hands. Your hands fade when they reach the edge of its view.").font(.subheadline).foregroundColor(.secondary) }
                 box("Headset fit") {
                     slide("Eye distance", $cfg.ipd, 50...74, String(format: "%.1f mm", cfg.ipd)); slide("View size", $cfg.lens, 30...60, String(format: "%.0f", cfg.lens)); slide("Lens curve", $cfg.curve, 0...1.6, String(format: "%.2f", cfg.curve)); slide("Picture height", $cfg.lift, -10...10, String(format: "%.1f mm", cfg.lift))
                     pill("Back to standard") { cfg.standardLens() }

@@ -99,8 +99,9 @@ final class HandTrack {
         if forget { proof = 0; measured = 0 }
         pinch.lost(forget)
     }
+    /// tips: false when thumb or index finger is outside the picture. Then nobody knows whether they touch, so a pinch neither starts nor ends.
     /// x, y: the 21 points as tangents in the camera picture. w: the model's own 3D shape in metres, y up, z away from the camera.
-    func add(_ x: [Float], _ y: [Float], _ w: [V3], _ head: M3, _ cam: V3, _ now: Double, _ start: Float, _ loose: Float, _ label: Int = 0) {
+    func add(_ x: [Float], _ y: [Float], _ w: [V3], _ head: M3, _ cam: V3, _ now: Double, _ start: Float, _ loose: Float, _ label: Int = 0, tips: Bool = true) {
         let mx = x.reduce(0, +) / 21, my = y.reduce(0, +) / 21
         let mean = w.reduce(V3(0, 0, 0), +) / 21
         let ray = Geo.norm(V3(mx, my, -1)), turn = Geo.towards(ray)
@@ -122,21 +123,21 @@ final class HandTrack {
         for i in 0..<21 { parts[i].add(p[i] - c, now) }
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2); t = now
         let was = pinch.gap
-        judge(x, y, m, ray, now, dt, start, loose, label)
+        judge(x, y, m, ray, now, dt, start, loose, label, tips)
         // The cursor floats just in front of the fingertips and hangs from the palm, so closing the fingers cannot push it around.
         let calm = !pinch.on && pinch.gap > pinch.limit * 1.7 && abs(pinch.gap - was) / dt < 0.9
         let f = HandTrack.basis(p), mid = (p[4] + p[8]) / 2 - c
         let d = mid * (1 + HandTrack.ahead / max(simd_length(mid), 0.04))
         if !hasLocal || calm { let g: Float = hasLocal ? 1 - exp(-dt * 5) : 1; hasLocal = true; local += (V3(simd_dot(d, f.c0), simd_dot(d, f.c1), simd_dot(d, f.c2)) - local) * g }
     }
-    private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ start: Float, _ loose: Float, _ label: Int) {
+    private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ start: Float, _ loose: Float, _ label: Int, _ tips: Bool) {
         measured = min(measured + 1, 60); size += (simd_length(m[9] - m[0]) - size) / Float(measured)
         let palmLength = max(size, 0.05)
         let zt = depth - (m[4].z + m[8].z) * 0.425
         let v = V3((x[4] - x[8]) * zt, (y[4] - y[8]) * zt, 0), along = simd_dot(v, ray)
         let flat = sqrt(max(simd_dot(v, v) - along * along, 0)) / palmLength
         let deep = max(abs(simd_dot(m[4], ray) - simd_dot(m[8], ray)) / palmLength - 0.055, 0)
-        pinch.step(sqrt(flat * flat + deep * deep), now, palm.speed, start, loose)
+        if tips { pinch.step(sqrt(flat * flat + deep * deep), now, palm.speed, start, loose) }
         let n = Geo.norm(simd_cross(m[5] - m[0], m[17] - m[0]))
         var bend: Float = 0; for f in [8, 12, 16, 20] { bend += simd_dot(m[f] - m[f - 3], n) / 4 }
         let bent = (bend / 0.03).clamped(-1, 1), k = max((abs(bent) - 0.25) / 0.75, 0)

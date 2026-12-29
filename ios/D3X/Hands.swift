@@ -4,11 +4,13 @@ import QuartzCore
 
 /// Camera in, hands out. Pictures are read one at a time on their own thread; newer ones replace each other meanwhile, so the next one read is always fresh.
 final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int }
+    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int, tips: Bool, edge: Float }
     private let session = AVCaptureSession(), queue = DispatchQueue(label: "hands", qos: .userInteractive)
     private var solo: HandLandmarker?, duo: HandLandmarker?, both = false, alone = 0, turn = 0, lastMs = 0
     private(set) var tanX: Float = 1.2, tanY: Float = 0.9
-    let eyeToCamera = V3(-0.060, 0.022, -0.055)
+    private(set) var eyeToCamera = V3(-0.060, 0.022, -0.055)
+    /// Changes to the lens chosen in the settings.
+    func relens() { queue.async { [self] in session.stopRunning(); for i in session.inputs { session.removeInput(i) }; for o in session.outputs { session.removeOutput(o) }; both = false; camera() } }
     var found: (([Seen], Double, Double) -> Void)?, failed: ((String) -> Void)?
     var wantBoth = false, two = true, keep = false
     var latest: CVPixelBuffer?
@@ -33,7 +35,8 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func stop() { queue.async { [self] in session.stopRunning(); solo = nil; duo = nil } }
     private func say(_ s: String) { DispatchQueue.main.async { self.failed?(s) } }
     private func camera() {
-        guard let dev = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back), let input = try? AVCaptureDeviceInput(device: dev) else { say("No camera found. Look at things and tap the screen to click."); return }
+        let kinds: [AVCaptureDevice.DeviceType] = Cfg.it.wide ? [.builtInUltraWideCamera, .builtInWideAngleCamera] : [.builtInWideAngleCamera, .builtInUltraWideCamera]
+        guard let dev = kinds.lazy.compactMap({ AVCaptureDevice.default($0, for: .video, position: .back) }).first, let input = try? AVCaptureDeviceInput(device: dev) else { say("No camera found. Look at things and tap the screen to click."); return }
         session.beginConfiguration(); session.sessionPreset = .inputPriority
         if session.canAddInput(input) { session.addInput(input) }
         // the whole height of the sensor, medium size, as many pictures a second as it can up to 60
@@ -46,6 +49,8 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         if let f = best, (try? dev.lockForConfiguration()) != nil {
             dev.activeFormat = f; let t = CMTime(value: 1, timescale: CMTimeScale(fps(f))); dev.activeVideoMinFrameDuration = t; dev.activeVideoMaxFrameDuration = t
             if dev.isGeometricDistortionCorrectionSupported { dev.isGeometricDistortionCorrectionEnabled = true }
+            // hands are at arm's length, so do not let the focus hunt far away
+            if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .near }; if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
             dev.unlockForConfiguration()
         } else { session.sessionPreset = .vga640x480 }
         let out = AVCaptureVideoDataOutput(); out.alwaysDiscardsLateVideoFrames = true; out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]; out.setSampleBufferDelegate(self, queue: queue)
@@ -74,8 +79,10 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let g = r, !g.landmarks.isEmpty else { return }
         var list: [Seen] = []; let tx = tanX, ty = tanY
         for (n, lm) in g.landmarks.prefix(2).enumerated() where lm.count == 21 && n < g.worldLandmarks.count {
+            // Points outside the picture are guesses. A hand that is mostly outside is left where it was last seen well, instead of twisting.
+            let room = lm.map { min(min($0.x, 1 - $0.x), min($0.y, 1 - $0.y)) }; if room.filter({ $0 < 0 }).count >= 9 { continue }
             let name = n < g.handedness.count ? g.handedness[n].first?.categoryName : nil
-            list.append(Seen(x: lm.map { ($0.x - 0.5) * 2 * tx }, y: lm.map { (0.5 - $0.y) * 2 * ty }, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0))
+            list.append(Seen(x: lm.map { ($0.x - 0.5) * 2 * tx }, y: lm.map { (0.5 - $0.y) * 2 * ty }, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0, tips: room[4] > -0.01 && room[8] > -0.01, edge: ((0.05 - (room.min() ?? 1)) / 0.10).clamped(0, 1)))
         }
         DispatchQueue.main.async { self.found?(list, taken, now) }
     }

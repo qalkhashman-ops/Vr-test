@@ -42,7 +42,7 @@ final class Render {
         ctx = c; layer = v.layer as! CAEAGLLayer; layer.isOpaque = true; layer.contentsScale = UIScreen.main.nativeScale; layer.drawableProperties = [kEAGLDrawablePropertyRetainedBacking: false, kEAGLDrawablePropertyColorFormat: kEAGLColorFormatRGBA8]
         EAGLContext.setCurrent(c)
         let room = Bundle.main.path(forResource: "env", ofType: "frag").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
-        env = Prog(GLSL.FULL_VS, Demo.on && Demo.name != "settings" ? "#version 300 es\nprecision highp float; in vec2 vP; out vec4 o; uniform float uFade; void main(){ o=vec4(.10,.12+.05*vP.y,.16+.1*vP.y,uFade); }" : room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
+        env = Prog(GLSL.FULL_VS, Demo.on ? "#version 300 es\nprecision highp float; in vec2 vP; out vec4 o; uniform float uFade; void main(){ o=vec4(.10,.12+.05*vP.y,.16+.1*vP.y,uFade); }" : room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
         var vao: GLuint = 0; glGenVertexArrays(1, &vao); glBindVertexArray(vao)
         for i in 0..<2 { eyeTex[i] = texture(SW, SH); eyeFbo[i] = fbo(eyeTex[i]) }
         camTex = texture(2, 2); rooms()
@@ -121,7 +121,7 @@ final class Render {
             }
             glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA))
             mark("windows drawn"); common(hand, head, e, vw, straight); hand.f2("uGrow", 1, 1); hand.i("uStyle", cfg.hand)
-            for p in poses { if let p = p { drawHand(p, head) } }
+            for (i, p) in poses.enumerated() { if let p = p { drawHand(p, head, 1 - 0.7 * vr.pointers[i].edge) } }
             mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
@@ -142,7 +142,7 @@ final class Render {
         glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.presentRenderbuffer(Int(GL_RENDERBUFFER))
     }
     /// The hand is drawn in a plane that faces the eyes, so it keeps its shape anywhere in view.
-    private func drawHand(_ js: [V3], _ head: M3) {
+    private func drawHand(_ js: [V3], _ head: M3, _ alpha: Float) {
         let mid = js.reduce(V3(0, 0, 0), +) / 21, real = simd_length(mid); if real < 0.05 { return }
         let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), away = 1 / (0.72 / real.clamped(0.2, 0.9) + 0.28 / 1.4)
         var p = [SIMD2<Float>](); for j in js { let d = simd_dot(j, f); if d < 0.05 { return }; p.append(SIMD2(simd_dot(j, r), simd_dot(j, v)) / d * away) }
@@ -151,7 +151,7 @@ final class Render {
         var lo = arm, hi = arm; for q in p { lo = simd_min(lo, q); hi = simd_max(hi, q) }
         let c = (lo + hi) / 2, half = (hi - lo) / 2 + SIMD2(repeating: s * 0.45)
         let flat = p.flatMap { [$0.x - c.x, $0.y - c.y] }
-        glUniform2fv(hand.u("uPt[0]"), 21, flat); hand.f2("uHalf", half.x, half.y); hand.f("uS", s); hand.f("uAlpha", 1)
+        glUniform2fv(hand.u("uPt[0]"), 21, flat); hand.f2("uHalf", half.x, half.y); hand.f("uS", s); hand.f("uAlpha", alpha)
         hand.f3("uC", f * away + r * c.x + v * c.y); hand.f3("uR", r * half.x); hand.f3("uU", v * half.y); quad()
     }
 }

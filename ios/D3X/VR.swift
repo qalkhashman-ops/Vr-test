@@ -14,6 +14,7 @@ final class Pointer {
     let euro = DirEuro(3, 25); var wasPinched = false, freezeUntil = 0.0, anchor = V3(0, 0, -1), offYaw: Float = 0, offPitch: Float = 0
     private var trail: [(Double, V3)] = []
     var demo: [V3]?
+    var edge: Float = 0                              // 0 well in view, 1 leaving the camera's view
     var idle: Bool { menu || sweeping || hush }
     init(_ gaze: Bool) { self.gaze = gaze }
     func remember(_ now: Double) { trail.append((now, dir)); if trail.count > 40 { trail.removeFirst() } }
@@ -84,7 +85,7 @@ final class VRController: UIViewController {
             if a >= b && a > 0.85 { k = 0 } else if b > 0.85 { k = 1 } else if let f = [0, 1].first(where: { !used[$0] && !pointers[$0].active }) ?? [0, 1].first(where: { !used[$0] }) { k = f } else { continue }
             used[k] = true; let p = pointers[k], new = now - p.seen >= hands.grace
             if new { if now - p.bornAt > 0.2 { p.born = 0 }; p.bornAt = now; p.born += 1; if p.born == 1 { p.track.lost(now - p.seen > 1); p.fresh = true } }
-            p.track.add(s.x, s.y, s.w, head, cam, taken, cfg.start * cfg.pinch, 1, s.label)
+            p.track.add(s.x, s.y, s.w, head, cam, taken, cfg.start * cfg.pinch, 1, s.label, tips: s.tips); p.edge += (s.edge - p.edge) * 0.3
             if new && p.born < 2 { continue }
             p.ratio = p.track.pinch.gap; p.pinch = p.track.pinch.on; p.seen = now
         }
