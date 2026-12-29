@@ -71,6 +71,40 @@ struct Glide {
     mutating func at(_ now: Double) -> V3 { let q = ahead(now); if now > seenAt { seenAt = now }; return fixAt > 0 ? q + fix * exp(-Float(max(now - fixAt, 0)) * 30) : q }
 }
 
+/// Which part of the camera picture is read next. The palm finder works on a tiny copy of the picture, so a hand that is far away, half closed or seen from the side is only a few dots to it.
+/// So while no hand is known, parts of the picture are read enlarged, first of all the place where the hand was last seen. Once it is found the view opens up to the whole picture in small steps,
+/// small enough that the reader, which looks where the hand was a picture ago, does not lose it.
+struct Lookout {
+    /// Left, top and size of the part, all as shares of the picture.
+    private(set) var x: Float = 0, y: Float = 0, s: Float = 1
+    private var hx: Float = 0.5, hy: Float = 0.6, turn = 0, missed = 0
+    private static let part: Float = 0.58, step: Float = 1.07
+    var whole: Bool { s >= 1 }
+    private mutating func around(_ cx: Float, _ cy: Float) { s = Lookout.part; x = (cx - s / 2).clamped(0, 1 - s); y = (cy - s / 2).clamped(0, 1 - s) }
+    private mutating func all() { x = 0; y = 0; s = 1 }
+    /// After a reading without a hand.
+    mutating func nothing() {
+        missed += 1
+        switch turn % 12 {
+        case 0, 6: if missed < 60 { around(hx, hy) } else { around(0.5, 0.5) }
+        case 2: around(0.5, 0.64)
+        case 3: around(0.28, 0.5)
+        case 5: around(0.72, 0.5)
+        case 8: around(0.5, 0.3)
+        case 9: around(0.28, 0.72)
+        case 11: around(0.72, 0.72)
+        default: all()
+        }
+        turn += 1
+    }
+    /// After a reading with a hand: where its middle is in the whole picture.
+    mutating func found(_ cx: Float, _ cy: Float) {
+        missed = 0; turn = 0; hx = cx.clamped(0, 1); hy = cy.clamped(0, 1); if s >= 1 { return }
+        let to = s * Lookout.step; if to >= 0.99 { all(); return }
+        let u = (cx - x) / s, v = (cy - y) / s; s = to; x = (cx - u * s).clamped(0, 1 - s); y = (cy - v * s).clamped(0, 1 - s)
+    }
+}
+
 /// Pinch on and off, judged only by how far apart the fingertips are in the camera picture. Worked out from a recording of a real hand on a real phone:
 /// the distance in the picture is very clean, the model's idea of depth is off by centimetres even when the fingers touch, and a tap is often over after one to three pictures.
 /// So one clear picture of touching fingers is enough, and everything is measured against how far this hand opens its fingers.

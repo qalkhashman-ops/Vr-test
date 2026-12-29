@@ -25,6 +25,10 @@ let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; f
 let a1 = Aimer(); var dir = V3(0, 0, -1); for i in 0..<180 { let t = Double(i) / 60; dir = a1.step(Geo.dirOf(0.4 * Float((t - 1) / 0.6).clamped(0, 1), 0), false, t, 1 / 60, 0.08) }
 let a2 = Aimer(); var held = V3(0, 0, -1); for i in 0..<180 { let t = Double(i) / 60; held = a2.step(Geo.dirOf(0.4 * Float((t - 1.5) / 0.6).clamped(0, 1), 0), t > 1, t, 1 / 60, 0.08) }
 print("cursor ends at \(Geo.rayYaw(dir)) and \(Geo.rayYaw(held)) of 0.4"); if abs(Geo.rayYaw(dir) - 0.4) > 0.004 || abs(Geo.rayYaw(held) - 0.4) > 0.01 { exit(1) }
+// looking for a lost hand in enlarged parts of the picture, and opening up again without leaving it behind
+var most: Float = 0, steps = 0; for cx in 1...9 { for cy in 1...9 { var l = Lookout(); let hx = Float(cx) / 10, hy = Float(cy) / 10; l.found(hx, hy); l.nothing(); if l.whole || hx < l.x || hx > l.x + l.s || hy < l.y || hy > l.y + l.s { most = 9 }
+    var n = 0; while !l.whole && n < 40 { let u = (hx - l.x) / l.s, v = (hy - l.y) / l.s; l.found(hx, hy); n += 1; most = max(most, hypotf((hx - l.x) / l.s - u, (hy - l.y) / l.s - v) * l.s / 0.16) }; steps = max(steps, n) } }
+print("lost hand: at most \(most) of its size per step, \(steps) steps"); if most > 0.3 || steps > 9 { exit(1) }
 let storm = Storm(); var strikes = 0; for i in 0..<37500 { if storm.step(Float(i) * 0.016) { strikes += 1 } }
 print("finger press \(early) \(once) \(hits) (should be 0 1 1), push \(far) m, pull \(back) m, \(strikes) strikes in 10 minutes")
 if early != 0 || once != 1 || hits != 1 || far < 2.2 || far > 2.8 || back > 1.3 || strikes < 50 || strikes > 150 { exit(1) }

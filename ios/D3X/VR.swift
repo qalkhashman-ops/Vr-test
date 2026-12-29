@@ -81,8 +81,6 @@ final class VRController: UIViewController {
             func match(_ i: Int) -> Float { let p = pointers[i]; if !p.active || used[i] { return -2 }; guard let a = p.track.place(taken) else { return -2 }; return simd_dot(Geo.norm(a), here) }
             let a = match(0), b = match(1); let k: Int
             if a >= b && a > 0.85 { k = 0 } else if b > 0.85 { k = 1 } else if let f = [0, 1].first(where: { !used[$0] && !pointers[$0].active }) ?? [0, 1].first(where: { !used[$0] }) { k = f } else { continue }
-            // nobody's own hand is this small in the picture, it would be further away than an arm reaches: a pattern in the room, or someone else
-            if s.size < (pointers[k].active ? 0.115 : 0.145) { continue }
             used[k] = true; let p = pointers[k], new = now - p.seen >= hands.grace
             if new { if now - p.bornAt > 0.2 { p.born = 0 }; p.bornAt = now; p.born += 1; if p.born == 1 { p.track.lost(now - p.seen > 1); p.fresh = true } }
             p.track.add(s.x, s.y, s.w, head, cam, taken, cfg.pinch, s.label, tips: s.tips, whole: s.whole); p.edge += (s.edge - p.edge) * 0.3

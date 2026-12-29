@@ -4,7 +4,7 @@ import QuartzCore
 
 /// Camera in, hands out. Pictures are read one at a time on their own thread; newer ones replace each other meanwhile, so the next one read is always fresh.
 final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int, tips: Bool, whole: Bool, size: Float, edge: Float }
+    struct Seen { let x: [Float], y: [Float], w: [V3], label: Int, tips: Bool, whole: Bool, edge: Float }
     private let session = AVCaptureSession(), queue = DispatchQueue(label: "hands", qos: .userInteractive)
     private var solo: HandLandmarker?, duo: HandLandmarker?, both = false, alone = 0, lastMs = 0
     // Searching for the second hand takes as long as several readings. It happens on the side, so the hand in use never has to wait for it.
@@ -28,7 +28,7 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let model = Bundle.main.path(forResource: "hand_landmarker", ofType: "task") else { say("The hand model is missing"); return }
             func make(_ n: Int, _ gpu: Bool) -> HandLandmarker? {
                 let o = HandLandmarkerOptions(); o.baseOptions.modelAssetPath = model; o.baseOptions.delegate = gpu ? .GPU : .CPU
-                o.runningMode = .video; o.numHands = n; o.minHandDetectionConfidence = 0.45; o.minHandPresenceConfidence = 0.45; o.minTrackingConfidence = 0.4
+                o.runningMode = .video; o.numHands = n; o.minHandDetectionConfidence = 0.30; o.minHandPresenceConfidence = 0.35; o.minTrackingConfidence = 0.30
                 return try? HandLandmarker(options: o)
             }
             solo = make(1, true); onGpu = solo != nil; if solo == nil { solo = make(1, false) }
@@ -68,37 +68,52 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         tanX = tan((wide > 10 ? wide : 65) * .pi / 360).clamped(0.2, 2)
         session.startRunning()
     }
+    private var lookout = Lookout()
+    /// Copies a part of the picture into one of its own.
+    private func piece(_ px: CVPixelBuffer, _ ox: Float, _ oy: Float, _ os: Float) -> CVPixelBuffer? {
+        let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px), cw = Int(Float(w) * os) & ~1, ch = Int(Float(h) * os) & ~1, x = min(Int(Float(w) * ox), w - cw), y = min(Int(Float(h) * oy), h - ch); var out: CVPixelBuffer?
+        CVPixelBufferCreate(nil, cw, ch, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &out); guard let q = out else { return nil }
+        CVPixelBufferLockBaseAddress(px, .readOnly); CVPixelBufferLockBaseAddress(q, []); defer { CVPixelBufferUnlockBaseAddress(q, []); CVPixelBufferUnlockBaseAddress(px, .readOnly) }
+        guard let a = CVPixelBufferGetBaseAddress(px), let b = CVPixelBufferGetBaseAddress(q) else { return nil }; let ra = CVPixelBufferGetBytesPerRow(px), rb = CVPixelBufferGetBytesPerRow(q)
+        for i in 0..<ch { memcpy(b + i * rb, a + (y + i) * ra + x * 4, cw * 4) }; return q
+    }
     func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
         guard let px = CMSampleBufferGetImageBuffer(s), let one = solo else { return }
         let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px); tanY = tanX * (h < w ? Float(h) / Float(w) : 0.75)
         let from = CACurrentMediaTime()
-        // about 30 readings a second are plenty, the drawing smooths between them. With no hand in sight a dozen a second will find one.
-        if from - readAt < (from - handAt > 1.5 && !keep ? 0.080 : 0.026) { return }; readAt = from; var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
+        // about 30 readings a second are plenty, the drawing smooths between them. With no hand in sight half of that will find one.
+        if from - readAt < (from - handAt > 1.5 && !keep ? 0.060 : 0.026) { return }; readAt = from; var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
         if keep { DispatchQueue.main.async { self.latest = px } }
-        guard let pic = try? MPImage(pixelBuffer: px) else { return }
+        let ox = lookout.x, oy = lookout.y, os = lookout.s, full = lookout.whole
+        guard let pic = try? MPImage(pixelBuffer: full ? px : piece(px, ox, oy, os) ?? px) else { return }
         let ms = max(Int(taken * 1000), lastMs + 1); lastMs = ms
         var r: HandLandmarkerResult?
-        if let d = duo, both, !scouting {
+        if let d = duo, both, !scouting, full {
             duoMs = max(ms, duoMs + 1); r = try? d.detect(videoFrame: pic, timestampInMilliseconds: duoMs)
-            if (r?.landmarks.count ?? 0) < 2 { alone += 1; if alone > (wantBoth ? 12 : 5) { both = false; alone = 0; scoutAt = from } } else { alone = 0 }
+            // Back to the quick reader for one hand, but only once that one really has the hand. Letting go first would lose it.
+            let n = r?.landmarks.count ?? 0
+            if n >= 2 { alone = 0 } else { alone += 1
+                if n == 0 { if alone > 3 { both = false; alone = 0; scoutAt = from } }
+                else if alone > (wantBoth ? 12 : 5) { if let q = try? one.detect(videoFrame: pic, timestampInMilliseconds: ms), !q.landmarks.isEmpty { r = q; both = false; alone = 0; scoutAt = from } else { alone -= 3 } } }
         } else {
             r = try? one.detect(videoFrame: pic, timestampInMilliseconds: ms)
-            if let d = duo, r?.landmarks.count == 1, !scouting, from - scoutAt > (wantBoth ? 0.35 : calm ? 1.2 : 4) {
+            if let d = duo, full, r?.landmarks.count == 1, !scouting, from - scoutAt > (wantBoth ? 0.35 : calm ? 1.2 : 4) {
                 scouting = true; scoutAt = from; duoMs = max(ms, duoMs + 1); let at = duoMs
                 scout.async { [self] in let n = (try? MPImage(pixelBuffer: px)).flatMap { try? d.detect(videoFrame: $0, timestampInMilliseconds: at) }?.landmarks.count ?? 0; queue.async { self.scouting = false; if n == 2 { self.both = true; self.alone = 0 } } }
             }
         }
         let now = CACurrentMediaTime(); frames += 1; delays += now - taken; works += now - from
         if now - since > 1 { rate = Int((Double(frames) / (now - since)).rounded()); delay = Int(delays / Double(frames) * 1000); work = Int(works / Double(frames) * 1000); frames = 0; delays = 0; works = 0; since = now }
-        guard let g = r, !g.landmarks.isEmpty else { return }
-        handAt = now
+        guard let g = r, let h = g.landmarks.first, h.count == 21 else { if !both { lookout.nothing() }; return }
+        handAt = now; let palm = [0, 5, 9, 13, 17]; lookout.found(ox + os * palm.reduce(Float(0)) { $0 + h[$1].x } / 5, oy + os * palm.reduce(Float(0)) { $0 + h[$1].y } / 5)
         var list: [Seen] = []; let tx = tanX, ty = tanY
         for (n, lm) in g.landmarks.prefix(2).enumerated() where lm.count == 21 && n < g.worldLandmarks.count {
             // Points outside the picture are guesses. A hand that is mostly outside is left where it was last seen well, instead of twisting.
-            let room = lm.map { min(min($0.x, 1 - $0.x), min($0.y, 1 - $0.y)) }; if room.filter({ $0 < 0 }).count >= 9 { continue }
+            let px = lm.map { ox + $0.x * os }, py = lm.map { oy + $0.y * os }      // as shares of the whole picture
+            let room = zip(px, py).map { min(min($0, 1 - $0), min($1, 1 - $1)) }; if room.filter({ $0 < 0 }).count >= 9 { continue }
             let name = n < g.handedness.count ? g.handedness[n].first?.categoryName : nil
-            let x = lm.map { ($0.x - 0.5) * 2 * tx }, y = lm.map { (0.5 - $0.y) * 2 * ty }, size = max(hypotf(x[0] - x[9], y[0] - y[9]), 1.35 * hypotf(x[5] - x[17], y[5] - y[17]))
-            list.append(Seen(x: x, y: y, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0, tips: room[4] > -0.01 && room[8] > -0.01, whole: (room.min() ?? 0) > 0.01, size: size, edge: ((0.05 - (room.min() ?? 1)) / 0.10).clamped(0, 1)))
+            let x = px.map { ($0 - 0.5) * 2 * tx }, y = py.map { (0.5 - $0) * 2 * ty }
+            list.append(Seen(x: x, y: y, w: g.worldLandmarks[n].map { V3($0.x, -$0.y, $0.z) }, label: name == "Left" ? -1 : name == "Right" ? 1 : 0, tips: room[4] > -0.01 && room[8] > -0.01, whole: (room.min() ?? 0) > 0.01, edge: ((0.05 - (room.min() ?? 1)) / 0.10).clamped(0, 1)))
         }
         DispatchQueue.main.async { self.found?(list, taken, now) }
     }
