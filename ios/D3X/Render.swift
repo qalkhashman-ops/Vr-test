@@ -42,7 +42,7 @@ final class Render {
         ctx = c; layer = v.layer as! CAEAGLLayer; layer.isOpaque = true; layer.contentsScale = UIScreen.main.nativeScale; layer.drawableProperties = [kEAGLDrawablePropertyRetainedBacking: false, kEAGLDrawablePropertyColorFormat: kEAGLColorFormatRGBA8]
         EAGLContext.setCurrent(c)
         let room = Bundle.main.path(forResource: "env", ofType: "frag").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
-        env = Prog(GLSL.FULL_VS, room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
+        env = Prog(GLSL.FULL_VS, Demo.on && Demo.name != "settings" ? "#version 300 es\nprecision highp float; in vec2 vP; out vec4 o; uniform float uFade; void main(){ o=vec4(.10,.12+.05*vP.y,.16+.1*vP.y,uFade); }" : room); panel = Prog(GLSL.QUAD_VS, GLSL.PANEL_FS); dot = Prog(GLSL.QUAD_VS, GLSL.DOT_FS); lens = Prog(GLSL.FULL_VS, GLSL.LENS_FS); copy = Prog(GLSL.FULL_VS, GLSL.COPY_FS); hand = Prog(GLSL.QUAD_VS, GLSL.HAND_FS)
         var vao: GLuint = 0; glGenVertexArrays(1, &vao); glBindVertexArray(vao)
         for i in 0..<2 { eyeTex[i] = texture(SW, SH); eyeFbo[i] = fbo(eyeTex[i]) }
         camTex = texture(2, 2); rooms()

@@ -26,7 +26,7 @@ final class VRController: UIViewController {
     var panels: [Panel] = [], apps: Apps!, training = false
     let webHost = UIView(); private let glView = GLView(); private var render: Render?, link: CADisplayLink?
     private(set) var head = M3.id; private var raw: M3?, rawAt = 0.0, yaw0: Float = 0, centred = false, turning = V3(0, 0, 0), past: [(Double, M3)] = []
-    private let motion = CMMotionManager(); private var button = false, lastFrame = 0.0, bright: CGFloat = 0.5
+    private let motion = CMMotionManager(); private var button = false, drawnAt = 0.0, lastFrame = 0.0, bright: CGFloat = 0.5
     var fps: Int { render?.fps ?? 0 }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscapeRight }
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
@@ -165,6 +165,7 @@ final class VRController: UIViewController {
             if simd_dot(gaze.dir, dwellAt) < 0.9994 { dwellAt = gaze.dir; dwellT = 0 } else if dwellT >= 0 && panelAt(gaze.dir) != nil { dwellT += dt / 1.5; if dwellT >= 1 { dwellT = -1; press(gaze, now); release(false) } }
             gaze.dwell = ((dwellT - 0.2) / 0.8).clamped(0, 1)
         } else { gaze.dwell = 0 }
+        if Demo.on { for p in panels where p.visible { p.web?.pump(now) }; if now - drawnAt < 2 { return }; drawnAt = CACurrentMediaTime() }
         render?.draw(self, now)
     }
     private func press(_ p: Pointer, _ now: Double) {
