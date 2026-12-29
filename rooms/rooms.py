@@ -196,7 +196,7 @@ def bed(frame, linen, throw, cushion, legs=True):
         for s in (-1, 1): solids += [tube((s * .13, -.05, .69), (s * .17, .62, .70), .088, white, .070), tube((s * .17, .62, .70), (s * .19, 1.20, .68), .070, white, .050), ball((s * .20, 1.26, .72), .062, white, (.9, 1.0, 1.75)), ball((s * .17, .62, .705), .074, white)]
     fl = box(-3, 3, -2, 4, -.2, 0, white, 0); solids.append(fl)
     for o in solids: solid(o)
-    d = grid(2.70, 1.92, 170, 120, (0, 1.02, 1.0), linen, 'duvet'); settle(d, 70, bend=.35, mass=.30, tens=16, gap=.014, shrink=-.055); soft(d, .034, .012, .11)
+    d = grid(2.70, 2.24, 170, 140, (0, .93, 1.0), linen, 'duvet'); settle(d, 70, bend=.35, mass=.30, tens=16, gap=.014, shrink=-.055); soft(d, .034, .012, .11)
     solid(d, .03)
     k = grid(2.35, .72, 130, 40, (0, 1.24, 1.16), throw, 'throw'); k.rotation_euler.z = math.radians(-4); settle(k, 55, bend=.25, mass=.4, tens=15, gap=.010, shrink=-.03); soft(k, .012, .005, .04)
     for o in solids[1:]: bpy.data.objects.remove(o)
@@ -229,7 +229,7 @@ def bedroom():
     box(X0 - .02, X0 + .20, WY0 - .06, WY1 + .06, WZ0 - .05, WZ0, wood, .008); tube((X0 + .12, WY0 - .5, WZ1 + .16), (X0 + .12, WY1 + .5, WZ1 + .16), .013, plain('brass', (.7, .45, .18), .3, 1))
     cu = tex('rough_linen', .5, (.78, .58, .44), bump=.2, val=1.1, sat=.7, name='curtain'); curtain(X0 + .12, WY0 - .45, WY0 + .22, .02, WZ1 + .15, cu, 6); curtain(X0 + .12, WY1 - .18, WY1 + .48, .02, WZ1 + .15, cu, 6)
     for x0, x1, y0, y1 in ((X0, X1, Y1 - .055, Y1 - .035), (X1 - .02, X1, Y0, Y1), (X0, X0 + .02, Y0, Y1)): box(x0, x1, y0, y1, 0, .09, white, .004)
-    bed(tex('oak_veneer_01', 1.2, (.55, .36, .23), bump=.1, name='bedwood'), tex('waffle_pique_cotton', .30, (1, .94, .85), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (1, .46, .26), bump=1, val=3.2, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.30, .42, .34), bump=.6, uv=True, name='cord'))
+    bed(tex('oak_veneer_01', 1.2, (.55, .36, .23), bump=.1, name='bedwood'), tex('waffle_pique_cotton', .30, (1, .94, .85), bump=.7, val=1.5, sat=.3, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (1, .44, .24), bump=1, val=5, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.30, .42, .34), bump=.6, uv=True, name='cord'))
     r = grid(2.9, 1.9, 60, 40, (.15, 2.55, .012), tex('fabric_pattern_07', .9, (.95, .85, .75), bump=.5, uv=True, val=1.1, sheen=.3, name='rug')); soft(r, .014, .006, .3, 0)
     for s in (-1, 1): model('painted_wooden_nightstand' if 0 else 'side_table_01', (s * 1.36, -.30, 0), 90 * s, height=.56)
     table_lamp((-1.36, -.30, .56), 11); table_lamp((1.36, -.30, .56), 11); model('alarm_clock_01', (-1.24, -.08, .56), 200, height=.11); model('tea_set_01', (1.30, -.02, .56), 30, size=.30)
@@ -248,8 +248,8 @@ def bedroom():
     model('fancy_picture_frame_01', (X1 - .03, 2.95, 1.45), -90, size=.72); model('Ukulele_01', (1.32, Y1 - .16, 0), 8, height=.62, tilt=(-9, 0))
     fairy([(X0 + .05, Y1 - .06, 2.50), (-.75, Y1 - .06, 2.52), (.95, Y1 - .06, 2.52), (X1 - .05, Y1 - .06, 2.50), (X1 - .05, 2.3, 2.52), (X1 - .05, .7, 2.50)], 64, .30, .14)
     model('modern_ceiling_lamp_01', (.15, 2.35, H - .95), 0, height=.95); lamp((.15, 2.35, H - 1.05), 10, (1, .66, .38), .12)
-    if DAY: sky('greenwich_park_03' if 0 else 'kloofendal_48d_partly_cloudy_puresky', 1.1, 150); area((X0 - .3, 1.8, 1.6), (1, 1.6, .6), 2.4, 1.6, 95, (1, .93, .82), 'sky')
-    else: sky('rogland_moonlit_night', 1.2, 120, (.62, .74, 1.0)); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
+    if DAY: sky('snowy_park_01', 1.2, -90); area((X0 - .3, 1.8, 1.6), (1, 1.6, .6), 2.4, 1.6, 95, (1, .93, .82), 'sky')
+    else: sky('qwantani_night', 1.6, 150, (.62, .74, 1.0)); area((X0 - .5, 1.8, 2.0), (.6, 1.2, .5), 2.6, 1.8, 6, (.45, .62, 1), 'sky')
 def SIZE(i, width):
     pts = np.array([m @ Vector(c) for d, m, _ in LIB[i] for c in _corners(d)]); lo, hi = pts.min(0), pts.max(0); return (hi - lo)[2] * width / (hi - lo)[0]
 
@@ -259,11 +259,11 @@ def storm():
     for y in (-1.3, .8, 2.9): box(-2.3, 2.3, y - .06, y + .06, -.20, -.045, deck, .008)
     for x in (-2.2, 2.2):
         for y in (-1.4, 3.0): tube((x, y, -2.2), (x, y, -.1), .10, deck)
-    bed(tex('dark_wooden_planks', 1.4, (.8, .62, .48), bump=.3, name='bedwood'), tex('waffle_pique_cotton', .30, (.93, .93, .98), bump=.7, val=1.45, sat=.2, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (1, .42, .20), bump=1, val=2.8, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.72, .46, .18), bump=.6, uv=True, name='cord'))
+    bed(tex('dark_wooden_planks', 1.4, (.8, .62, .48), bump=.3, name='bedwood'), tex('waffle_pique_cotton', .30, (.93, .93, .98), bump=.7, val=1.45, sat=.2, sheen=.2, uv=True, name='duvet'), tex('knitted_fleece', .35, (1, .40, .20), bump=1, val=4.4, sat=.4, sheen=.3, uv=True, name='throw'), tex('ribbed_corduroy', .3, (.72, .46, .18), bump=.6, uv=True, name='cord'))
     r = grid(3.0, 1.5, 60, 30, (0, 2.28, .012), tex('quatrefoil_jacquard_fabric', .8, (.75, .42, .30), bump=.5, uv=True, name='rug')); soft(r, .014, .008, .3, 0)
     for s in (-1, 1): model('side_table_01', (s * 1.36, -.28, 0), 90 * s, height=.56)
     table_lamp((-1.36, -.28, .56), 26); model('vintage_oil_lamp', (1.40, -.30, .56), 0, height=.42); lamp((1.40, -.30, .80), 16, WARM, .03); model('book_encyclopedia_set_01', (1.24, -.05, .56), 20, size=.20) if 0 else None; model('tea_set_01', (1.26, -.02, .56), 30, size=.28)
-    for x, y, h in ((-1.95, 2.75, .36), (1.95, 2.75, .36), (-1.98, .9, .30)): model('Lantern_01', (x, y, 0), random.uniform(0, 360), height=h); lamp((x, y, h * .42), 14, WARM, .02)
+    for x, y, h in ((-1.95, 2.75, .36), (1.95, 2.75, .36), (-1.98, .9, .30)): model('Lantern_01', (x, y, 0), random.uniform(0, 360), height=h); lamp((x, y, h * .42), 18, WARM, .02)
     model('wooden_lantern_01', (1.98, 1.15, 0), 20, height=.38); lamp((1.98, 1.15, .16), 12, WARM, .02)
     sky('kloofendal_overcast_puresky', .055, 0, (.42, .58, 1.0), .5)
     area((-6, 9, 8), (0, 1, .4), 7, 7, 5200, (.62, .74, 1), 'flash'); area((7, 3, 9), (0, 1, .4), 8, 8, 2300, (.62, .74, 1), 'flash')
@@ -318,7 +318,7 @@ def cabin():
     for a, b, q in (((-.34, F + .20, .16), (.30, F + .28, .17), .062), ((-.28, F + .38, .16), (.36, F + .32, .16), .058), ((-.22, F + .22, .27), (.24, F + .40, .30), .055), ((.12, F + .16, .22), (-.20, F + .40, .33), .042)): tube(a, b, q, bark, n=18)
     for i in range(70): o = ball((random.uniform(-.36, .36), F + random.uniform(.16, .44), .10 + random.uniform(0, .05)), random.uniform(.012, .034), ember if i % 2 else plain('coal', (.02, .015, .013), .9), (1.2, 1, .7), 8); o.lightgroup = 'fire'
     for x in (-.36, .36): tube((x, F + .10, .10), (x, F + .10, .36), .013, plain('iron', (.03, .03, .03), .5, 1)); tube((x, F + .10, .16), (x, F + .5, .16), .012, plain('iron', (.03, .03, .03), .5, 1))
-    lamp((0, F + .22, .50), 46, (1, .42, .12), .16, 'fire'); lamp((0, F - .10, .42), 120, (1, .46, .16), .16, 'fire')
+    lamp((0, F + .22, .50), 16, (1, .42, .12), .16, 'fire'); lamp((0, F - .10, .42), 140, (1, .46, .16), .16, 'fire')
     model('mantel_clock_01', (0, F + .05, 1.38), 0, height=.22); model('brass_candleholders', (-.78, F + .04, 1.38), 10, height=.36, pick=[1]); model('brass_candleholders', (.70, F + .04, 1.38), 0, height=.26, pick=[0]); model('antique_ceramic_vase_01', (.96, F + .04, 1.38), 0, height=.26); model('fancy_picture_frame_01', (0, F + .085, 1.82), 0, size=.92)
     lamp((-.78, F + .02, 1.78), 3.5, WARM, .03); lamp((.70, F + .02, 1.67), 2, WARM, .012)
     # around the fire
@@ -367,14 +367,14 @@ def load(n):
 L = {g: load(g) for g in GROUPS}; envp = load('env'); al = load('alpha')[..., :1]
 back = envp * (1 - al); base = L['sky'] + L['lamp'] + L['fire'] + (0 if ROOM == 'storm' else back)
 say('mean', {g: round(float(L[g].mean()), 4) for g in GROUPS}, 'all', round(float(base.mean()), 4), 'median', round(float(np.median(base.max(2))), 4))
-EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .55, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.6, ('cabin', 'day'): .75}.get((ROOM, TIME), 1)
+EXP = {('bedroom', 'night'): 1.5, ('bedroom', 'day'): .55, ('storm', 'night'): 2.2, ('cabin', 'night'): 2.9, ('cabin', 'day'): .75}.get((ROOM, TIME), 1)
 def film(c):                                                                    # soft shoulder, keeps bright lamps from clipping hard
     c = c * EXP; a, b, k, d, e = 2.51, .03, 2.43, .59, .14; c = c * .75; return np.clip((c * (a * c + b)) / (c * (k * c + d) + e), 0, 1)
 def srgb(c): return np.where(c < .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-8), 1 / 2.4) - .055)
 def save(n, a, q):
     h, w = a.shape[:2]; i = bpy.data.images.new(n, w, h, alpha=False); i.colorspace_settings.name = 'Non-Color'; b = np.ones((h, w, 4), np.float32); b[..., :3] = a[::-1]; i.pixels.foreach_set(b.ravel()); S.render.image_settings.file_format = 'JPEG'; S.render.image_settings.quality = q; i.file_format = 'JPEG'; i.filepath_raw = f'{OUT}/{n}.jpg'; i.save(quality=q); bpy.data.images.remove(i); say(n, os.path.getsize(f'{OUT}/{n}.jpg') // 1024, 'KB')
 rng = np.random.default_rng(1); pic = srgb(film(base)); pic += rng.uniform(-.5, .5, pic.shape[:2])[..., None] / 255; save(f'{ROOM}_{TIME}_{SIDE}', np.clip(pic, 0, 1), 90)
-k = max(1, W // 1024) if W >= 1024 else 1
+k = max(1, W // 2048)
 def small(a): h, w = a.shape[:2]; return a[:h // k * k, :w // k * k].reshape(h // k, k, w // k, k, -1).mean((1, 3))
 lum = lambda a: a @ np.array([.3, .6, .1], np.float32); tot = small(lum(base)[..., None])[..., 0] + 1e-5
 m = np.stack([small(lum(L['lamp'])[..., None])[..., 0] / tot, small(1 - al)[..., 0], (small(lum(L['flash'])[..., None])[..., 0] * .5 if ROOM == 'storm' else small(lum(L['fire'])[..., None])[..., 0] / tot)], 2); save(f'{ROOM}_{TIME}_{SIDE}_map', np.clip(m, 0, 1), 92)
