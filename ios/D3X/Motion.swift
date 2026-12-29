@@ -113,27 +113,54 @@ final class Sweep {
 /// Pressing with one outstretched finger: rest the fingertip on a button until the dot fills. It presses once, and again only after the finger has been elsewhere.
 final class Poke {
     private(set) var fill: Float = 0
-    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0
-    func reset() { fill = 0; on = nil; done = false; away = 0 }
+    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0, rest: Float = 0
+    func reset() { fill = 0; on = nil; done = false; away = 0; rest = 0 }
     /// key: what the fingertip is on, nil for nothing. still: how far it may wander, for places without a button. True when it presses.
     func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float) -> Bool {
-        guard let key = key else { fill = 0; away += dt; if away > 0.12 { on = nil; done = false }; return false }
+        rest -= dt; guard let key = key else { fill = 0; away += dt; if away > 0.35 { on = nil; done = false }; return false }
         away = 0; let far = hypotf(px - x, py - y)
         if key != on { on = key; x = px; y = py; fill = 0; done = false }
         else if still > 0 && far > still { x = px; y = py; fill = 0; if far > still * 1.5 { done = false } }
-        if done { return false }
+        if done || rest > 0 { return false }
         fill += dt / wait; if fill < 1 { return false }
-        fill = 0; done = true; x = px; y = py; return true
+        fill = 0; done = true; rest = wait; x = px; y = py; return true
     }
 }
 
-/// Moving a held window nearer or further: reach out to push it away, pull your hand back to bring it closer. Small wobbles do nothing.
+/// Moving a held window nearer or further: reach out to push it away, pull your hand back to bring it closer. Gentle on purpose: the measured distance is never quite steady.
 final class Pull {
-    private var r0: Float = 1, d0: Float = 1, r: Float = 1, out: Float = 1
-    func start(_ hand: Float, _ dist: Float) { r0 = max(hand, 0.12); r = r0; d0 = dist; out = dist }
+    private var r0: Float = 1, d0: Float = 1, r: Float = 1, out: Float = 0
+    func start(_ hand: Float, _ dist: Float) { r0 = max(hand, 0.12); r = r0; d0 = dist; out = 0 }
     func step(_ hand: Float, _ dt: Float) -> Float {
-        r += (max(hand, 0.12) - r) * (1 - exp(-dt * 9)); let l = log(r / r0), g = max(abs(l) - 0.08, 0) * 2.9
-        let want = d0 * exp(l < 0 ? -g : g); out += (want - out) * (1 - exp(-dt * 12)); return out
+        r += (max(hand, 0.12) - r) * (1 - exp(-dt * 5)); let l = log(r / r0), x = max(abs(l) - 0.12, 0), g = 1.1 * x + 1.6 * x * x, most = 0.55 * dt
+        out += (((l < 0 ? -g : g) - out) * (1 - exp(-dt * 8))).clamped(-most, most); return d0 * exp(out)
+    }
+}
+
+/// Turns where a hand points into where its cursor is. While the fingers close the cursor grows heavy and stays home, so the hand may sink or drift without
+/// taking the click along. A clear, quick move still gets through.
+final class Aimer {
+    private let euro = DirEuro(2.2, 18); private var was = false, until = 0.0, anchor = V3(0, 0, -1), ly: Float = 0, lp: Float = 0, has = false, speed: Float = 0
+    private var home: V3?, trail: [(Double, V3)] = [], offYaw: Float = 0, offPitch: Float = 0
+    func reset() { euro.reset(); was = false; has = false; speed = 0; offYaw = 0; offPitch = 0; home = nil; trail = [] }
+    private func soft(_ a: Float, _ b: Float, _ x: Float) -> Float { let u = ((x - a) / (b - a)).clamped(0, 1); return u * u * (3 - 2 * u) }
+    /// late: age of the camera picture in seconds. assist: pulls the cursor onto nearby buttons.
+    func step(_ aim: V3, _ pinch: Bool, _ closing: Float, _ now: Double, _ dt: Float, _ late: Double, _ assist: (V3) -> V3) -> V3 {
+        let s = euro.step(aim, now), y = Geo.rayYaw(s), p = Geo.rayPitch(s); if !has { has = true; ly = y; lp = p }
+        let my = Geo.wrap(y - ly), mp = p - lp; ly = y; lp = p; speed += (hypotf(my, mp) / dt - speed) * (1 - exp(-dt * 12))
+        let out: V3
+        if pinch && !was { anchor = trail.last { $0.0 <= now - 0.05 - late }?.1 ?? trail.first?.1 ?? s; until = now + 0.15 }     // click where the cursor was just before the fingers met
+        if pinch && now < until { out = anchor; offYaw = Geo.wrap(Geo.rayYaw(anchor) - y); offPitch = Geo.rayPitch(anchor) - p }
+        else {
+            if !pinch {
+                let heavy = soft(0.10, 0.32, closing) * (1 - soft(0.45, 1.1, speed))
+                if closing < 0.08 || speed > 0.8 { home = nil } else if home == nil && closing > 0.14 { home = trail.last { $0.0 <= now - 0.10 - late }?.1 }
+                offYaw = (offYaw - my * heavy * 0.92).clamped(-0.4, 0.4); offPitch = (offPitch - mp * heavy * 0.92).clamped(-0.4, 0.4); let fade = exp(-dt * 5 * (1 - heavy)); offYaw *= fade; offPitch *= fade
+                if let h = home { let dy = Geo.wrap(Geo.rayYaw(h) - y - offYaw), dp = Geo.rayPitch(h) - p - offPitch, back = heavy * (1 - soft(0.10, 0.16, hypotf(dy, dp))) * (1 - exp(-dt * 10)); offYaw += dy * back; offPitch += dp * back }
+            }
+            let d = Geo.dirOf(y + offYaw, (p + offPitch).clamped(-1.5, 1.5)); if pinch { out = d } else { out = assist(d); trail.append((now, out)); if trail.count > 40 { trail.removeFirst() } }
+        }
+        was = pinch; return out
     }
 }
 

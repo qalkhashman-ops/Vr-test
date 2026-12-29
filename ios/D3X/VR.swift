@@ -11,16 +11,13 @@ final class Pointer {
     let gaze: Bool, track = HandTrack()
     var dir = V3(0, 0, -1), seen = -9.0, pinch = false, fresh = true, active = false, down = false, cursorDist: Float = 1.9, dwell: Float = 0
     var menu = false, palmFor: Float = 0, sweeping = false, hush = false, born = 0, bornAt = -9.0, ratio: Float = 1, grip: Float = 0, clickAt = -9.0
-    let euro = DirEuro(3, 25); var wasPinched = false, freezeUntil = 0.0, anchor = V3(0, 0, -1), offYaw: Float = 0, offPitch: Float = 0
-    private var trail: [(Double, V3)] = []
+    let aimer = Aimer(); var pointFor: Float = 0
     let poke = Poke(); var poking = false, pokeUntil = -9.0     // pressing with the pointer finger
     var demo: [V3]?
     var edge: Float = 0                              // 0 well in view, 1 leaving the camera's view
     var idle: Bool { menu || sweeping || hush }
     init(_ gaze: Bool) { self.gaze = gaze }
-    func remember(_ now: Double) { trail.append((now, dir)); if trail.count > 40 { trail.removeFirst() } }
-    func before(_ t: Double) -> V3 { trail.last { $0.0 <= t }?.1 ?? dir }
-    func forget() { trail = []; euro.reset(); wasPinched = false; offYaw = 0; offPitch = 0 }
+    func forget() { aimer.reset() }
 }
 
 final class VRController: UIViewController {
@@ -121,16 +118,11 @@ final class VRController: UIViewController {
             p.active = now - p.seen < hands.grace
             if !p.active { p.pinch = false; p.menu = false; p.sweeping = false; p.hush = false; p.poking = false; p.poke.reset(); p.palmFor = 0; p.dwell = 0; p.forget(); p.grip = 0; continue }
             anyHand = true; if p.fresh { p.forget(); p.fresh = false }
-            p.poking = cfg.poke && !training && p.track.pointing && (owner !== p || now < p.pokeUntil + 0.05)
+            // the pointer finger only counts once it has clearly been held out for a moment, well inside the camera's view
+            p.pointFor = p.track.pointing && p.edge < 0.5 ? p.pointFor + dt : 0
+            p.poking = cfg.poke && !training && p.pointFor > 0.25 && (owner !== p || now < p.pokeUntil + 0.05)
             guard let aim = p.poking ? p.track.tip(now + lookAhead) : p.track.aim(now + lookAhead) else { continue }
-            let s = p.euro.step(aim, now), pinch = p.pinch && !p.poking
-            if pinch && !p.wasPinched { p.anchor = p.before(now - 0.06 - (Double(hands.delay) / 1000).clamped(0.02, 0.15)); p.freezeUntil = now + 0.12 }
-            if pinch && now < p.freezeUntil { p.dir = p.anchor; p.offYaw = Geo.wrap(Geo.rayYaw(p.anchor) - Geo.rayYaw(s)); p.offPitch = Geo.rayPitch(p.anchor) - Geo.rayPitch(s) }
-            else {
-                if !pinch { let f = exp(-dt * 10); p.offYaw *= f; p.offPitch *= f }
-                p.dir = Geo.dirOf(Geo.rayYaw(s) + p.offYaw, (Geo.rayPitch(s) + p.offPitch).clamped(-1.5, 1.5)); if !pinch { p.dir = assist(p.dir); p.remember(now) }
-            }
-            p.wasPinched = pinch
+            p.dir = p.aimer.step(aim, p.pinch && !p.poking, p.poking ? 0 : p.track.closing, now, dt, (Double(hands.delay) / 1000).clamped(0.02, 0.15)) { assist($0) }
             // The palm must be held up on purpose for most of a second. The dot fills like a clock meanwhile.
             let free = !training && owner == nil && !apps.wheelOpen
             p.palmFor = p.track.palmShown && free ? p.palmFor + dt : max(0, p.palmFor - dt * 3)
@@ -161,11 +153,11 @@ final class VRController: UIViewController {
         apps.hover(hp, now)
         // rest the pointer finger on a button and it presses
         for p in pointers.prefix(2) {
-            if !p.active || !p.poking || p.idle || owner != nil { if owner !== p { p.poke.reset() }; continue }
+            if !p.active || !p.poking || p.idle || owner != nil { if owner !== p { _ = p.poke.step(dt, nil, 0, 0, 0, 1) }; continue }
             let h = panelAt(p.dir), t = h?.p, b = h.flatMap { $0.p.buttonAt($0.x, $0.y) }
             let page = h.map { $0.p.chrome && $0.y > $0.p.bar && !$0.p.inCorner($0.x, $0.y) } ?? false
             let key = t.flatMap { t in b.map { "\(t.id) \($0.minX) \($0.minY)" } ?? (page ? "\(t.id) page" : nil) }
-            let still: Float = b != nil || t == nil ? 0 : 0.020 * t!.dist / (t!.width / Float(t!.pw)), wait: Float = apps.isKeys(t) ? 0.38 : b != nil ? 0.48 : 0.8
+            let still: Float = b != nil || t == nil ? 0 : 0.020 * t!.dist / (t!.width / Float(t!.pw)), wait: Float = apps.isKeys(t) ? 0.45 : b != nil ? 0.65 : 1
             if p.poke.step(dt, key, Float(h?.x ?? 0), Float(h?.y ?? 0), still, wait) { p.pokeUntil = now + 0.09; tick() }
             p.dwell = max(p.dwell, p.poke.fill)
         }
@@ -193,11 +185,12 @@ final class VRController: UIViewController {
             if t.inCorner(gx, gy) { grab = .resize; return }
             if gy < t.bar && gx < CGFloat(t.pw) - t.btn * 3 { if !t.pinned { grab = .move; offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir); if let r = reach(p, now) { pull.start(r, t.goalDist) } }; return }
         }
+        firm = t.buttonAt(gx, gy).map { $0.width < $0.height * 6 } == true ? 4 : p.gaze ? 1 : 1.6       // on a button the hand may wander a lot and it is still a click, not a drag
         grab = .touch; t.down(gx, gy)
     }
     /// Lightning struck somewhere: the thunder arrives a moment later.
     func struck(_ near: Float) { if Cfg.it.sounds { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + 1.9 * Double(1 - near)) { [weak self] in if let s = self, s.link != nil, Cfg.it.sounds, Cfg.it.env == 7 { s.sounds.thunder(0.35 + 0.4 * near) } } } }
-    private let sounds = RoomSounds(), pull = Pull(), pullAll = Pull(); private var pulled: Float = 1
+    private let sounds = RoomSounds(), pull = Pull(), pullAll = Pull(); private var pulled: Float = 1, firm: Float = 1
     /// How far away the hand is, or nil for the head pointer.
     private func reach(_ p: Pointer, _ now: Double) -> Float? { p.gaze ? nil : p.track.place(now).map { simd_length($0) } }
     private func drag(_ p: Pointer, _ dt: Float, _ now: Double) {
@@ -205,7 +198,7 @@ final class VRController: UIViewController {
         switch grab {
         case .touch:
             guard let h = t.hit(p.dir, clamp: true) else { return }
-            if !slipped && hypot(h.0 - gx, h.1 - gy) > CGFloat(0.022 * t.dist / (t.width / Float(t.pw))) { slipped = true; slipX = h.0 - gx; slipY = h.1 - gy }
+            if !slipped && hypot(h.0 - gx, h.1 - gy) > CGFloat(0.022 * firm * t.dist / (t.width / Float(t.pw))) { slipped = true; slipX = h.0 - gx; slipY = h.1 - gy }
             if slipped { gx = h.0 - slipX; gy = h.1 - slipY; t.move(gx, gy) }
         case .move: t.goalYaw = Geo.wrap(Geo.rayYaw(p.dir) + offYaw); t.goalPitch = (Geo.rayPitch(p.dir) + offPitch).clamped(-1, 1.2); if let r = reach(p, now) { t.goalDist = pull.step(r, dt).clamped(0.45, 5) }; apps.placeKeyboard()
         case .resize: let q = t.quads[0]; if let h = q.hit(p.dir) { t.goalWidth = (abs(h.x) * q.hw * 2 + 0.02).clamped(0.4, 5); apps.placeKeyboard() }
