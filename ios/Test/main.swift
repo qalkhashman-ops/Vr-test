@@ -1,4 +1,5 @@
 import Foundation
+import simd
 // Replays a recording made with the Android code and checks that the iPhone code gives the same answers.
 let lines = try! String(contentsOfFile: CommandLine.arguments[1]).split(separator: "\n")
 var k = HandTrack(); var worst: Float = 0, worstGap: Float = 0, wrong = 0, n = 0
