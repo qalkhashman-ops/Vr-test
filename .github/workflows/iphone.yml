@@ -17,7 +17,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "iphone-$GITHUB_RUN_NUMBER" /tmp/D3X.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "D3X for iPhone $GITHUB_RUN_NUMBER" --notes "Unsigned. Install D3X.ipa with your IPA installer (it signs it with your Apple ID). Needs iOS 15 or later." || gh release view "iphone-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY"
       - run: bash ios/shots.sh
+        if: contains(github.event.head_commit.message, '[shots]')
       - name: put the pictures on a temporary branch
+        if: contains(github.event.head_commit.message, '[shots]')
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cd /tmp/shots && cp /tmp/simlog.txt . 2>/dev/null; tail -c 20000 simlog.txt > sim-tail.txt; rm -f simlog.txt; for f in *.png; do sips -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done

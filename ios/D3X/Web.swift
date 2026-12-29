@@ -12,7 +12,7 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
     var fast = true
     var url: String { view.url?.absoluteString ?? "" }
     private var page: UIImage?, busy = false, last = 0.0
-    private var film: UIImage?, filmAt = CGRect.zero, filmBusy = false, filmLast = 0.0, under = false, checked = 0.0, blocked = false, told = false
+    private var film: UIImage?, filmAt = CGRect.zero, filmBusy = false, filmLast = 0.0, under = false, checked = 0.0, dark = 0, told = false
     private(set) var shots = 0, films = 0, shotTime = 0.0, seen = "no video"
 
     static func config(_ desktop: Bool) -> WKWebViewConfiguration {
@@ -49,7 +49,7 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? { if a.targetFrame == nil { w.load(a.request) }; return nil }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) { changed?() }
-    func webView(_ w: WKWebView, didCommit n: WKNavigation!) { film = nil; under = false; blocked = false; changed?() }
+    func webView(_ w: WKWebView, didCommit n: WKNavigation!) { film = nil; under = false; dark = 0; changed?() }
 
     // ---- copying the page
     func pump(_ now: Double) {
@@ -63,15 +63,20 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
                 self.page = i; self.show(self.area)
             }
         }
-        if !filmBusy && !blocked && now - filmLast > (under ? 0.036 : 0.8) { filmBusy = true; filmLast = now
+        if !filmBusy && now - filmLast > (under ? 0.036 : 0.8) { filmBusy = true; filmLast = now
             view.evaluateJavaScript(Web.pull) { [weak self] r, _ in self?.filmBusy = false; self?.took(r as? [Any], now) } }
     }
     private func took(_ r: [Any]?, _ now: Double) {
-        guard let r = r, r.count == 6, let n = r.prefix(4).map({ ($0 as? NSNumber)?.doubleValue ?? 0 }) as [Double]?, let s = r[5] as? String else { if film != nil { film = nil; under = false }; seen = "no video"; return }
-        if s == "blocked" { blocked = true; film = nil; seen = "video locked by the site"; if !told { told = true; note?("This site does not let its video be shown here. You may only hear it.") }; return }
+        guard let r = r, r.count == 6, let n = r.prefix(5).map({ ($0 as? NSNumber)?.doubleValue ?? 0 }) as [Double]?, let s = r[5] as? String else { if film != nil { film = nil; under = false }; seen = "no video"; return }
+        filmAt = CGRect(x: area.minX + CGFloat(n[0]) * area.width, y: area.minY + CGFloat(n[1]) * area.height, width: CGFloat(n[2]) * area.width, height: CGFloat(n[3]) * area.height)
+        if s == "blocked" {         // the page may not hand over frames, but the picture often arrives with the page anyway. Only speak up if it stays black while playing.
+            film = nil; under = false; guard let p = page?.cgImage, n[4] == 0 else { return }
+            let k = CGFloat(p.width) / area.width, box = filmAt.intersection(area).offsetBy(dx: -area.minX, dy: -area.minY)
+            dark = Web.light(p.cropping(to: CGRect(x: box.minX * k, y: box.minY * k, width: box.width * k, height: box.height * k))) < 0.03 ? dark + 1 : 0
+            seen = dark > 0 ? "video not shown by the site" : "video arrives with the page"; if dark > 8 && !told { told = true; note?("This site does not let its video be shown here. You may only hear it.") }; return
+        }
         guard let c = s.firstIndex(of: ","), let d = Data(base64Encoded: String(s[s.index(after: c)...])), let i = UIImage(data: d) else { return }
         films += 1; film = i
-        filmAt = CGRect(x: area.minX + CGFloat(n[0]) * area.width, y: area.minY + CGFloat(n[1]) * area.height, width: CGFloat(n[2]) * area.width, height: CGFloat(n[3]) * area.height)
         if now - checked > 1.5, let p = page?.cgImage { checked = now
             let k = CGFloat(p.width) / area.width, box = filmAt.intersection(area).offsetBy(dx: -area.minX, dy: -area.minY)
             let there = Web.light(p.cropping(to: CGRect(x: box.minX * k, y: box.minY * k, width: box.width * k, height: box.height * k))), real = Web.light(i.cgImage)
