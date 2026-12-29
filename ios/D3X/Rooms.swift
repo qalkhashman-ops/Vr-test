@@ -4,10 +4,10 @@ import OpenGLES
 import UIKit
 
 /// Rooms that were painted in advance in 3D software, all the way round, one picture for each eye. Showing them costs the graphics chip very little,
-/// which leaves it free for hand tracking. pano.frag adds what moves: fire, rain, clouds and lightning.
+/// which leaves it free for hand tracking. pano.frag adds what moves: fire, rain, snow, water, clouds, lightning and northern lights.
 final class PaintedRooms {
-    private static let files = [6: "bedroom", 7: "storm", 8: "cabin"]
-    static func painted(_ env: Int) -> Bool { (5...8).contains(env) }
+    private static let files = [6: "bedroom", 7: "storm", 8: "cabin", 9: "forest", 10: "beach", 11: "ice", 12: "lake"]
+    static func painted(_ env: Int) -> Bool { (5...12).contains(env) }
     private struct Sheet { let w: Int, h: Int, px: CGContext }
     private let queue = DispatchQueue(label: "rooms", qos: .userInitiated)
     private var noise: GLuint = 0
@@ -60,25 +60,28 @@ final class PaintedRooms {
     }
 }
 
-/// Rain and thunder, made on the phone. Nothing is made or played until the sounds are switched on.
+/// Rain, waves, wind and thunder, made on the phone. Nothing is made or played until the sounds are switched on.
 final class RoomSounds {
-    private var rain: AVAudioPlayer?, claps: [AVAudioPlayer] = [], asked = false, on = false, k = 0
+    private enum Loop: CaseIterable { case rain, waves, wind }
+    private var players: [Loop: AVAudioPlayer] = [:], asked: Set<Loop> = [], on: Set<Loop> = [], claps: [AVAudioPlayer] = [], clapsAsked = false, k = 0
     private static let rate = 22050
+    private static func loops(_ env: Int) -> Set<Loop> { switch env { case 4, 7, 8, 9, 12: return [.rain]; case 10: return [.rain, .waves]; case 11: return [.wind]; default: return [] } }
     /// env: the room being shown, or -1 for silence.
     func update(_ env: Int) {
-        let want = env == 4 || env == 7 || env == 8
-        if want && !asked { asked = true
+        let want = RoomSounds.loops(env)
+        for l in want where !asked.contains(l) { asked.insert(l)
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                let r = try? AVAudioPlayer(data: RoomSounds.wav(RoomSounds.makeRain(), 2)); r?.numberOfLoops = -1; r?.volume = 0; r?.prepareToPlay()
-                let c = (1...3).compactMap { _ in try? AVAudioPlayer(data: RoomSounds.wav(RoomSounds.makeThunder(), 1)) }
-                DispatchQueue.main.async { self?.rain = r; self?.claps = c }
+                let s = l == .rain ? RoomSounds.makeRain() : l == .waves ? RoomSounds.makeWaves() : RoomSounds.makeWind(), p = try? AVAudioPlayer(data: RoomSounds.wav(s, 2)); p?.numberOfLoops = -1; p?.volume = 0; p?.prepareToPlay()
+                DispatchQueue.main.async { self?.players[l] = p }
             } }
-        guard let r = rain, want != on else { return }; on = want
-        if want { try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers); r.play(); r.setVolume(0.45, fadeDuration: 1.5) }
-        else { r.setVolume(0, fadeDuration: 0.8); DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in if self?.on == false { self?.rain?.pause() } } }
+        if Cfg.stormy(env, Cfg.it.light) && !clapsAsked { clapsAsked = true
+            DispatchQueue.global(qos: .utility).async { [weak self] in let c = (1...3).compactMap { _ in try? AVAudioPlayer(data: RoomSounds.wav(RoomSounds.makeThunder(), 1)) }; DispatchQueue.main.async { self?.claps = c } } }
+        for l in Loop.allCases { guard let p = players[l], want.contains(l) != on.contains(l) else { continue }
+            if want.contains(l) { on.insert(l); try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers); p.play(); p.setVolume(l == .waves ? 0.50 : l == .wind ? 0.40 : 0.45, fadeDuration: 1.5) }
+            else { on.remove(l); p.setVolume(0, fadeDuration: 0.8); DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in if self?.on.contains(l) == false { p.pause() } } } }
     }
     func thunder(_ v: Float) { if claps.isEmpty { return }; let c = claps[k % claps.count]; k += 1; c.volume = v; c.currentTime = 0; c.play() }
-    func pause() { rain?.pause(); rain?.volume = 0; claps.forEach { $0.stop() }; on = false }
+    func pause() { for p in players.values { p.pause(); p.volume = 0 }; claps.forEach { $0.stop() }; on = [] }
 
     private static func wav(_ s: [Int16], _ channels: Int) -> Data {
         var d = Data(); func n<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
@@ -98,6 +101,46 @@ final class RoomSounds {
         for _ in 0..<340 {
             let at = Int(r.next() * Float(n - 1)), f = 900 + r.next() * r.next() * 4200, len = Int(Float(rate) * (0.012 + r.next() * 0.03)), a = 0.03 + 0.20 * r.next() * r.next() * r.next(), pan = r.next()
             for i in 0..<len { let u = Float(i) / Float(len), wave = sin(2 * Float.pi * f * Float(i) / Float(rate) * (1 - 0.15 * u)), s = a * exp(-6 * u) * min(1, Float(i) / 12) * wave, j = (at + i) % n; out[j * 2] += s * (1 - pan); out[j * 2 + 1] += s * pan }
+        }
+        return level(out)
+    }
+    /// Waves rolling in: a swelling rush, the wash up the sand, and a long hiss back.
+    private static func makeWaves() -> [Int16] {
+        let n = rate * 16; var r = Noise(s: 1234), out = [Float](repeating: 0, count: n * 2); let waves = [V3(0, 1, 0.35), V3(5.6, 0.72, 0.7), V3(10.6, 0.88, 0.45)]     // when, how big, left or right
+        for ch in 0..<2 {
+            var a: Float = 0, b: Float = 0, c: Float = 0
+            for i in -rate..<n {
+                let w = r.next() * 2 - 1; a += 0.035 * (w - a); b += 0.20 * (w - b); c += 0.55 * (w - c); if i < 0 { continue }
+                let t = Float(i) / Float(rate); var low: Float = 0.10, mid: Float = 0.05, top: Float = 0.02
+                for q in waves {
+                    var d = t - q.x; if d < 0 { d += 16 }
+                    let side: Float = q.y * (ch == 0 ? 1.15 - q.z * 0.5 : 0.65 + q.z * 0.5), rise: Float = (d / 1.9).clamped(0, 1)
+                    let roar: Float = rise * rise * exp(-max(d - 1.9, 0) * 1.1)
+                    let wash: Float = ((d - 1.4) / 0.7).clamped(0, 1) * exp(-max(d - 2.1, 0) * 0.55)
+                    let early: Float = d > 14 ? (d - 14) / 2 : 0
+                    low += side * (roar + early * 0.12); mid += side * (roar * 0.45 + wash * 0.55); top += side * wash * 0.55
+                }
+                let deep: Float = a * 3.2 * low, rush: Float = (b - a) * 0.75 * mid, hiss: Float = (w - c) * 0.30 * top; out[i * 2 + ch] = deep + rush + hiss
+            }
+        }
+        return level(out)
+    }
+    /// Wind over snow, and a small fire that crackles now and then.
+    private static func makeWind() -> [Int16] {
+        let n = rate * 16; var r = Noise(s: 4321), out = [Float](repeating: 0, count: n * 2); let turn = 2 * Float.pi / 16
+        for ch in 0..<2 {
+            var x: Float = 0, v: Float = 0, a: Float = 0; let s = Float(ch)
+            for i in -rate..<n {
+                let w = r.next() * 2 - 1, t = Float(i) / Float(rate)
+                let g1: Float = 0.28 * sin(turn * t + s * 0.7), g2: Float = 0.22 * sin(turn * 3 * t + 1 + s), gust: Float = 0.5 + g1 + g2
+                let hz: Float = 230 + 260 * gust + 40 * sin(turn * 5 * t), f: Float = 2 * sin(Float.pi * hz / Float(rate))
+                v += f * (w - x - 0.16 * v); x += f * v; a += 0.02 * (w - a)
+                if i >= 0 { let howl: Float = x * 0.16 * gust * gust, body: Float = a * 1.1 * (0.35 + 0.65 * gust); out[i * 2 + ch] = howl + body }
+            }
+        }
+        for _ in 0..<70 {
+            let at = Int(r.next() * Float(n - 1)), len = Int(Float(rate) * (0.002 + r.next() * 0.010)), a: Float = 0.10 + 0.55 * r.next() * r.next() * r.next()
+            for i in 0..<len { let s: Float = a * (r.next() * 2 - 1) * exp(-5 * Float(i) / Float(len)), j = (at + i) % n; out[j * 2] += s * 0.35; out[j * 2 + 1] += s * 0.75 }
         }
         return level(out)
     }

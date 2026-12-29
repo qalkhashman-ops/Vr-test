@@ -127,13 +127,15 @@ final class Aimer {
 
 /// Decides when lightning strikes, so the picture and the thunder agree. At most two soft pulses a strike and several seconds between strikes.
 final class Storm {
+    private let pause: Float, more: Float
+    init(_ pause: Float = 4, _ more: Float = 8) { self.pause = pause; self.more = more }
     private var next: Float = 3, from: Float = -9, yaw: Float = 0, shape: Float = 0
     /// Flash 0..1, direction, shape, and how bright the bolt itself is.
     private(set) var bolt: [Float] = [0, 0, 0, 0]
     /// True on the frame a new strike begins.
     func step(_ t: Float) -> Bool {
         func r() -> Float { Float.random(in: 0..<1) }
-        let hit = t >= next; if hit { from = t; next = t + 4 + r() * 8; yaw = r() < 0.7 ? (r() - 0.5) * 2.2 : r() * 6.283 - 3.1416; shape = r() }
+        let hit = t >= next; if hit { from = t; next = t + pause + r() * more; yaw = r() < 0.7 ? (r() - 0.5) * 2.2 : r() * 6.283 - 3.1416; shape = r() }
         let d = t - from, a = exp(-d * 7), b: Float = d > 0.22 ? 0.8 * exp(-(d - 0.22) * 5) : 0
         bolt = [d < 2 ? max(a, b) * (0.55 + 0.45 * shape) : 0, yaw, shape, d < 0.10 || (d >= 0.22 && d <= 0.36) ? 1 : d < 0.22 ? 0.25 : 0]; return hit
     }

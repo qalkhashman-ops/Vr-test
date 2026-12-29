@@ -199,7 +199,7 @@ final class VRController: UIViewController {
         grab = .touch; t.down(gx, gy)
     }
     /// Lightning struck somewhere: the thunder arrives a moment later.
-    func struck(_ near: Float) { if Cfg.it.sounds { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + 1.9 * Double(1 - near)) { [weak self] in if let s = self, s.link != nil, Cfg.it.sounds, Cfg.it.env == 7 { s.sounds.thunder(0.35 + 0.4 * near) } } } }
+    func struck(_ near: Float) { if Cfg.it.sounds { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + 1.9 * Double(1 - near)) { [weak self] in if let s = self, s.link != nil, Cfg.it.sounds, Cfg.stormy(Cfg.it.env, Cfg.it.light) { s.sounds.thunder((0.35 + 0.4 * near) * (Cfg.it.env == 7 ? 1 : 0.45)) } } } }
     private let sounds = RoomSounds(), pull = Pull(), pullAll = Pull(); private var pulled: Float = 1, firm: Float = 1
     /// How far away the hand is, or nil for the head pointer.
     private func reach(_ p: Pointer, _ now: Double) -> Float? { p.gaze ? nil : p.track.place(now).map { simd_length($0) } }
