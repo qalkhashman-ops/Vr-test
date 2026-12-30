@@ -26,6 +26,10 @@ print("typed after \(typed) ms"); if typed.count != 1 || abs(typed[0] - 1000) > 
 // a poke presses once, where the finger was before it
 let jab = Poke(); var jabs = 0; for i in 0..<120 { let push: Float = i > 60 && i < 80 ? 1 : 0; if jab.step(0.016, "a", 0, 0, 0, 0, push, V3(0, Float(i) * 0.001, -1)) { jabs += 1 } }; print("poke pressed \(jabs) time, at \(jab.at?.y ?? -1)"); if jabs != 1 || abs((jab.at?.y ?? -1) - 0.047) > 0.003 { exit(1) }
 let wheel = Glider(); var rolled: Float = 0; for _ in 0..<120 { rolled += wheel.step(0.016, 1, 340) }; let going = rolled; for _ in 0..<60 { rolled += wheel.step(0.016, 0, 340) }; print("scrolled \(going), then \(rolled - going) more"); if going < 400 || going > 620 || rolled - going > 190 { exit(1) }
+// a small hand on the lap never acts, a real one at once, also when it reaches out afterwards
+func hand(_ secs: Double, _ size: (Double) -> Float, _ yaw: (Double) -> Float) -> Float { let e = Earned(); var t = 0.0, on = 0, n = 0; while t < secs { let y = yaw(t); if e.step(size(t), Geo.dirOf(y, -0.2), -tan(y), -0.2, 50 + t, true) { on += 1 }; n += 1; t += 1 / 16.0 }; return Float(on) / Float(n) }
+let lap = hand(10, { _ in 0.118 }, { 0.3 + 0.015 * Float(sin($0 * 40)) }), arm = hand(10, { $0 < 0.6 ? 0.24 : max(0.105, 0.24 - 0.4 * Float($0 - 0.6)) }, { 0.2 * Float(sin($0)) }), sweepOnly = hand(4, { _ in 0.115 }, { -0.3 + 0.6 * Float(($0 - 0.5) / 0.8).clamped(0, 1) })
+print("hand on the lap \(lap), reaching out \(arm), one sweep from far away \(sweepOnly)"); if lap > 0 || arm < 0.97 || sweepOnly < 0.5 { exit(1) }
 // pressing with a finger, and pushing windows away
 let poke = Poke(); var hits = 0; for _ in 0..<20 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let early = hits; for _ in 0..<200 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let once = hits; for i in 0..<400 { if poke.step(0.016, "k\(i / 12)", 0, 0, 0, 0.48) { hits += 1 } }
 let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; for _ in 0..<80 { far = pull.step(0.60, 0.016) }; for _ in 0..<120 { back = pull.step(0.28, 0.016) }

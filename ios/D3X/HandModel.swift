@@ -163,6 +163,34 @@ final class Push {
     }
 }
 
+/// May this hand do anything? The hand reader also "sees" hands in blankets, in the other hand on your lap, or in people further away. They all look small. A fixed limit would throw the real hand away
+/// at arm's length, though. So a hand has to be seen close once, or move clearly on its own, and then keeps its rights at any distance until it is gone for a while or suddenly becomes another hand.
+final class Earned {
+    private(set) var ok = false
+    /// Close right now, not only at some time before.
+    private(set) var close = false
+    static let near: Float = 0.138, least: Float = 0.075
+    private var big = 0, size: Float = 0, at = -9.0, last: V3?, tiny = 0, path: [(t: Double, yaw: Float, pitch: Float, x: Float, y: Float)] = []
+    /// palm: size in the picture. here: direction in the room. x, y: place in the picture. alone: no other hand is in use.
+    func step(_ palm: Float, _ here: V3, _ x: Float, _ y: Float, _ now: Double, _ alone: Bool) -> Bool {
+        let gap = now - at
+        if gap > 0.45 { path = []; big = 0; if gap > 2.5 || last == nil || simd_dot(last!, here) < 0.93 || palm < size * 0.70 { ok = false }; size = palm }          // back after a moment at the same place and just as large: the same hand
+        else if palm < size * 0.60 { tiny += 1; if tiny >= 2 { ok = false; big = 0; size = palm; path = []; tiny = 0 } else { at = now; return ok } }                    // from one picture to the next half as large: another hand
+        else { tiny = 0; size += (palm - size) * (1 - exp(-Float(gap).clamped(0.01, 0.2) * 14)) }
+        at = now; last = here; big = palm >= Earned.near ? big + 1 : max(0, big - 1); close = size >= Earned.near * 0.95
+        if !ok && big >= 2 { ok = true }
+        if !ok { path.append((now, Geo.rayYaw(here), Geo.rayPitch(here), x, y)); while path.count > 2 && now - path[0].t > 1.1 { path.removeFirst() }; if alone && palm > Earned.least && path.count >= 8 && now - path[0].t > 0.45 { ok = moved } }
+        if ok && size < Earned.least * 0.8 { ok = false; big = 0 }
+        return ok
+    }
+    /// A clear sweep through the room and through the picture at the same time. Things in the room only move through the picture, when the head turns. Things on the headset only move through the room. Mistakes tremble on the spot.
+    private var moved: Bool {
+        let a = path[0], b = path[path.count - 1], room = hypotf(Geo.wrap(b.yaw - a.yaw), b.pitch - a.pitch), pic = hypotf(b.x - a.x, b.y - a.y); var way: Float = 0
+        for i in 1..<path.count { way += hypotf(Geo.wrap(path[i].yaw - path[i - 1].yaw), path[i].pitch - path[i - 1].pitch) }
+        return room > 0.22 && pic > 0.18 && way < room * 1.7
+    }
+}
+
 /// Everything known about one hand. What is drawn are the points the camera really saw; the model's own 3D shape only judges pinch, palm and gestures.
 final class HandTrack {
     /// Above 0: the model names real hands. Below 0: it names them as in a mirror. Learned from pinches.

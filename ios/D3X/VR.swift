@@ -15,6 +15,7 @@ final class Pointer {
     let aimer = Aimer(); var pointFor: Float = 0, distAt = -9.0, show = V3(0, 0, -1), shift = V3(0, 0, 0), over = false     // show: where the cursor is drawn. shift: keeps the drawn hand with it. over: it is on a window
     let poke = Poke(); var poking = false, pokeUntil = -9.0     // pressing with the pointer finger
     var press: Float = 0, touch: Float = 0      // press: 0 the finger hovers in front of the window, 1 it touches. touch: 1 while the hand is drawn in front of the window it points at
+    let right = Earned(); var hint: V3?         // may it act at all, and where it was read last
     var way = 0                                 // scrolling: 1 up, -1 down
     var fistFor: Float = 0, fisted = false      // a fist holds a window
     var demo: [V3]?
@@ -119,12 +120,16 @@ final class VRController: UIViewController {
         let head = headAt(taken), cfg = Cfg.it, cam = cfg.mode == 2 ? V3(0, 0, 0) : hands.eyeToCamera; var used = [false, false], other: V3?
         for s in list {
             let here = Geo.norm(head.rot(V3(s.x[9], s.y[9], -1))); if let o = other, simd_dot(here, o) > 0.9965 { continue }; other = here
-            func match(_ i: Int) -> Float { let p = pointers[i]; if !p.active || used[i] { return -2 }; guard let a = p.track.place(taken) else { return -2 }; return simd_dot(Geo.norm(a), here) }
+            func match(_ i: Int) -> Float { let p = pointers[i]; if used[i] { return -2 }; if !p.active { return now - p.bornAt < 0.4 ? p.hint.map { simd_dot($0, here) - 0.02 } ?? -2 : -2 }; guard let a = p.track.place(taken) else { return -2 }; return simd_dot(Geo.norm(a), here) }
             let a = match(0), b = match(1); let k: Int
             if a >= b && a > 0.85 { k = 0 } else if b > 0.85 { k = 1 } else if let f = [0, 1].first(where: { !used[$0] && !pointers[$0].active }) ?? [0, 1].first(where: { !used[$0] }) { k = f } else { continue }
-            used[k] = true; let p = pointers[k], new = now - p.seen >= hands.grace
+            used[k] = true; let p = pointers[k], new = now - p.seen >= hands.grace; p.hint = here
+            // a small hand that has done nothing yet is only watched: not drawn, no clicks
+            func d(_ a: Int, _ b: Int) -> Float { hypotf(s.x[a] - s.x[b], s.y[a] - s.y[b]) }
+            let mine = p.right.step(max(d(0, 9), 1.35 * d(5, 17)), here, s.x[9], s.y[9], taken, !pointers.contains { $0 !== p && !$0.gaze && $0.active && $0.right.ok })
             if new { if now - p.bornAt > 0.2 { p.born = 0 }; p.bornAt = now; p.born += 1; if p.born == 1 { p.track.lost(now - p.seen > 1); p.fresh = true } }
             p.track.add(s.x, s.y, s.w, head, cam, taken, cfg.pinch, s.label, tips: s.tips, whole: s.whole); p.edge += (s.edge - p.edge) * 0.3
+            if !mine { continue }
             if new && p.born < 2 { continue }
             p.ratio = p.track.pinch.gap; p.pinch = p.track.pinch.on; p.seen = now
         }
@@ -238,6 +243,7 @@ final class VRController: UIViewController {
         owner = p; grab = .none; target = nil; p.clickAt = now
         if p.fisted { if let t = fistAt(p.dir) { apps.focus(t); take(t, p, now) }; return }
         if p.poking, let d = p.poke.at { p.dir = d }                    // where the finger was before the push
+        if !p.gaze && !p.poking && apps.typing && !p.right.close && panelAt(p.dir) == nil { return }            // a hand far away, pointing at nothing, does not type
         if !p.gaze && !p.poking && apps.typing { let o = panelAt(p.dir)?.p; if o == nil || apps.isKeys(o) { apps.pressLooked(); return } }
         if let t = barAt(p.dir) { apps.focus(t); take(t, p, now); return }
         guard let h = panelAt(p.dir) else { return }

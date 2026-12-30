@@ -66,7 +66,11 @@ struct MenuView: View {
 
 /// Logging in on the phone itself. It shares cookies and storage with the windows in VR.
 final class SignIn: UIViewController {
-    private let web: WKWebView, url: String
+    private let web: WKWebView, url: String; private var stay = UIBackgroundTaskIdentifier.invalid
+    /// iOS stops apps soon after you leave them. This asks for as long as it allows, about half a minute, so a code can be typed in another app.
+    @objc private func left() { if stay == .invalid { stay = UIApplication.shared.beginBackgroundTask { [weak self] in self?.back() } } }
+    @objc private func back() { if stay != .invalid { UIApplication.shared.endBackgroundTask(stay); stay = .invalid } }
+    deinit { NotificationCenter.default.removeObserver(self) }
     init(_ name: String, _ url: String, _ desktop: Bool) { web = WKWebView(frame: .zero, configuration: Web.config(desktop)); self.url = url; super.init(nibName: nil, bundle: nil); title = name }
     required init?(coder: NSCoder) { nil }
     override func viewDidLoad() {
@@ -74,6 +78,7 @@ final class SignIn: UIViewController {
         NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor), web.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .refresh, primaryAction: UIAction { [weak self] _ in self?.web.reload() })
+        NotificationCenter.default.addObserver(self, selector: #selector(left), name: UIApplication.willResignActiveNotification, object: nil); NotificationCenter.default.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
         if let u = URL(string: url) { web.load(URLRequest(url: u)) }
     }
 }
