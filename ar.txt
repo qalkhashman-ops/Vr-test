@@ -1,0 +1,33 @@
+I/CameraLatencyHistogram(  423): Stream 0 dequeueBuffer latency histogram (241) samples:
+I/CameraLatencyHistogram(  423): Stream 1 dequeueBuffer latency histogram (241) samples:
+I/OpenGLRenderer(  984): Davey! duration=884ms; Flags=1, IntendedVsync=256189254794, Vsync=256405921452, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=256421625365, AnimationStart=256421626467, PerformTraversals
+I/OpenGLRenderer(  758): Davey! duration=1218ms; Flags=0, IntendedVsync=256272465484, Vsync=256739132132, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=256741537245, AnimationStart=256741538467, PerformTraversal
+I/OpenGLRenderer(  758): Davey! duration=1286ms; Flags=0, IntendedVsync=256272465484, Vsync=256739132132, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=256741537245, AnimationStart=256741538467, PerformTraversal
+I/OpenGLRenderer(  984): Davey! duration=1205ms; Flags=1, IntendedVsync=256439197716, Vsync=257572531004, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=257578098324, AnimationStart=257578099085, PerformTraversal
+I/OpenGLRenderer( 2983): Davey! duration=840ms; Flags=1, IntendedVsync=257506055557, Vsync=257572722221, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=257582620577, AnimationStart=257582622680, PerformTraversals
+I/OpenGLRenderer( 2983): Davey! duration=904ms; Flags=1, IntendedVsync=257506055557, Vsync=257572722221, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=257582620577, AnimationStart=257582622680, PerformTraversals
+I/OpenGLRenderer( 2983): Davey! duration=889ms; Flags=1, IntendedVsync=257606059384, Vsync=258406059352, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=258421492359, AnimationStart=258421494121, PerformTraversals
+I/OpenGLRenderer(  758): Davey! duration=1023ms; Flags=1, IntendedVsync=257506055557, Vsync=257639388885, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=257652736308, AnimationStart=257652736518, PerformTraversal
+I/OpenGLRenderer(  758): Davey! duration=1146ms; Flags=0, IntendedVsync=257689394336, Vsync=258756060960, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=258770753653, AnimationStart=258770754455, PerformTraversal
+I/OpenGLRenderer(  758): Davey! duration=1577ms; Flags=1, IntendedVsync=257689394336, Vsync=258756060960, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=258770753653, AnimationStart=258770754455, PerformTraversal
+I/native  ( 2983): I0000 00:00:1798656784.646778    3058 motion_tracking_context_config_helpers.cc:1777] [MTCC] sufficient_number_of_landmarks_for_vio_initialization: 200
+I/D3X     ( 2983): room cameras 640x480>640x480@[30, 30], 1280x720>640x480@[30, 30], 1920x1080>640x480@[30, 30]
+I/D3X     ( 2983): room camera 640x480>640x480
+I/OpenGLRenderer(  758): Davey! duration=5006ms; Flags=0, IntendedVsync=259406407395, Vsync=259406407395, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=259407536555, AnimationStart=259407537376, PerformTraversal
+I/CameraLatencyHistogram(  423): Stream 0 dequeueBuffer latency histogram (1) samples:
+I/CameraLatencyHistogram(  423): Stream 1 dequeueBuffer latency histogram (1) samples:
+E/native  ( 2983): E0000 00:00:1798656793.965748    3080 critical_event_logging.cc:312]                    [CELog Instant] [VIO_OUTPUT_NOT_TRACKING] [1798656793_965743] VIO Tracking state is not tracking.
+W/native  ( 2983): W0000 00:00:1798656794.987224    3080 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:850ms > 400ms
+W/native  ( 2983): W0000 00:00:1798656795.391659    3080 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:404ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656896.046125    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:6885ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656897.651447    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:500ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656897.829365    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:1099ms > 400ms
+I/CameraLatencyHistogram(  423): Stream 0 dequeueBuffer latency histogram (32) samples:
+I/CameraLatencyHistogram(  423): Stream 1 dequeueBuffer latency histogram (32) samples:
+W/native  ( 3202): W0000 00:00:1798656902.949566    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:4261ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656903.834213    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:890ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656904.361797    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:440ms > 400ms
+W/native  ( 3202): W0000 00:00:1798656905.291455    3263 vio_initializer.cc:645] [VioInitializer] Dropped initialization window due to skip in data. Frame gap:859ms > 400ms
+I/OpenGLRenderer( 3202): Davey! duration=4332ms; Flags=0, IntendedVsync=384955700858, Vsync=385089034186, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=385105693504, Anima
+I/CameraLatencyHistogram(  423): Stream 0 dequeueBuffer latency histogram (23) samples:
+I/CameraLatencyHistogram(  423): Stream 1 dequeueBuffer latency histogram (23) samples:

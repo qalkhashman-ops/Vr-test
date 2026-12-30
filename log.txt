@@ -1,0 +1,61 @@
+30
+Success
+Number of camera devices: 1
+    Device 0 maps to "0"
+lib/x86/ lib/x86_64/ Success
+Reset_position Track_horizontal_plane Track_vertical_plane Walk_to_image_room Starting: Intent { cmp=com.phonevr/.MainActivity }
+== f_0: pid 2535   6:51:20 PM screen 3 walk ok 0.00 0.00 0.00 pics 5 6:51:25 PM screen 3 walk ok 0.00 0.00 0.00 pics 5 
+== f_1forward: pid 2535   6:51:30 PM screen 3 walk ok -0.00 0.00 -0.90 pics 6 6:51:35 PM screen 2 walk ok -0.00 0.00 -0.90 pics 6 
+== f_2right: pid 2535   6:51:40 PM screen 3 walk ok 0.90 0.00 -0.50 pics 7 6:51:45 PM screen 1 walk ok 0.90 0.00 -0.50 pics null 
+== f_3left: pid 2535   6:51:55 PM screen 2 walk ok -1.20 0.00 -1.20 pics null 6:52:00 PM screen 2 walk ok -1.20 0.00 -1.20 pics null 
+== f_4back: pid 2535   6:52:11 PM screen 3 walk ok 0.00 0.00 0.00 pics null 6:52:16 PM screen 3 walk ok 0.00 0.00 0.00 pics null 
+== f_5away: pid 2535   6:52:26 PM screen 5 walk ok 0.00 0.00 2.60 pics null 6:52:31 PM screen 5 walk ok 0.00 0.00 2.60 pics null 
+== f_6near: pid 2535   6:52:41 PM screen 4 walk ok 0.00 0.00 -0.50 pics null 6:52:46 PM screen 3 walk ok 0.00 0.00 -0.50 pics null 
+== centred: pid 2535   6:52:51 PM screen 3 walk ok 0.00 0.00 -0.50 pics null 6:52:56 PM screen 3 walk ok 0.00 0.00 -0.50 pics null 
+Starting: Intent { cmp=com.phonevr/.MainActivity }
+== start: pid 2983   6:53:35 PM screen 7 walk lost 0.00 0.00 0.00 pics 107 6:53:40 PM screen 7 walk lost 0.00 0.00 0.00 pics 133 
+   PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+  2983 u0_a130      10 -10  13G 234M 146M S  215   3.9   1:02.49 com.phonevr
+   313 cameraserver 20   0  64M  24M  14M S  109   0.4   2:09.57 android.hardware.camera.provider@2.4-service
+   322 system       -3   0  10G  25M  11M S 12.5   0.4   2:10.92 android.hardware.graphics.composer@2.3-service
+   528 system       18  -2  13G 283M 212M S  6.2   4.7   0:25.72 system_server
+   366 system       20   0  10G  35M  16M S  6.2   0.5   0:17.74 surfaceflinger
+  3132 root         20   0  10G 4.4M 3.7M R  3.1   0.0   0:00.02 top -b -n 1 -m 8
+   423 cameraserver 20   0  84M  29M  22M S  3.1   0.4   0:08.55 cameraserver
+   373 logd         20   0  10G 3.1M 2.5M S  3.1   0.0   0:01.53 logcat -Q
+from [-0.0, 0.0, -0.0, 0.0, 0.0, 90.0]
+to [0.24, 0.0, 0.0, 0.0, 0.0, 90.0]
+from [0.25, 0.0, 0.0, 0.0, 0.0, 90.0]
+to [-0.25, 0.1, 0.0, 0.0, 0.0, 90.0]
+from [-0.25, 0.1, -0.0, 0.0, 0.0, 90.0]
+to [0.2, -0.0, 0.1, 0.0, 0.0, 90.0]
+from [0.2, 0.0, 0.1, 0.0, 0.0, 90.0]
+to [-0.0, 0.0, -0.0, 0.0, 0.0, 90.0]
+== looked: pid 2983   6:53:55 PM screen 7 walk lost 0.00 0.00 0.00 pics 218 6:54:00 PM screen 6 walk lost 0.00 0.00 0.00 pics 245 
+from [0.0, 0.0, 0.0, 0.0, 0.0, 90.0]
+to [0.0, 0.0, -0.89, 0.0, 0.0, 90.0]
+== forward: pid 2983   6:54:05 PM screen 7 walk lost 0.00 0.00 0.00 pics 269 6:54:10 PM screen 7 walk lost 0.00 0.00 0.00 pics 295 
+from [-0.0, 0.0, -0.91, 0.0, 0.0, 90.0]
+to [0.8, -0.0, -0.9, 0.0, 0.0, 90.0]
+== right: pid 2983   6:54:15 PM screen 6 walk lost 0.00 0.00 0.00 pics 321 6:54:20 PM screen 6 walk lost 0.00 0.00 0.00 pics 346 
+from [0.8, 0.0, -0.89, 0.0, 0.0, 90.0]
+to [-0.0, 0.0, -0.01, 0.0, 0.0, 90.0]
+== back: pid 2983   6:54:25 PM screen 7 walk lost 0.00 0.00 0.00 pics 371 6:54:30 PM screen 6 walk lost 0.00 0.00 0.00 pics 397 
+Starting: Intent { cmp=com.phonevr/.MainActivity }
+== withhands: pid 3202   6:55:23 PM screen 7 no walk 6:55:29 PM screen 7 no walk 
+== withhands2: pid 3202   6:55:54 PM screen 7 no walk 6:55:59 PM screen 7 no walk 
+== withhands3: pid 3202   6:56:24 PM screen 6 no walk 6:56:29 PM screen 7 no walk 
+6:56:24 PM  free 4847 MB  java 7 MB  native 43 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk
+6:56:29 PM  free 4845 MB  java 9 MB  native 42 MB  windows 1+0  heat 0  screen 7  hands 0  room 9  no walk12-30 18:54:32.937   528  1418 W ActivityTaskManager: Force removing ActivityRecord{814b24a u0 com.phonevr/.MainActivity t10 f}}: app died, no saved state
+12-30 18:54:33.025   528   565 I WindowManager: WIN DEATH: Window{96ddc1a u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 18:54:33.031   528  2945 I WindowManager: WIN DEATH: Window{134881 u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 18:54:33.039   528   564 I WindowManager: WIN DEATH: Window{63e14f u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 18:50:03.753   528  1065 I am_proc_died: [0,2139,com.android.contacts,985,19]
+12-30 18:50:38.354   528  1418 I am_proc_died: [0,1280,com.android.deskclock,975,19]
+12-30 18:52:14.461   528  1194 I am_proc_died: [0,2164,com.android.localtransport,985,19]
+12-30 18:52:58.516   528  1065 I am_kill : [0,2535,com.phonevr,0,stop com.phonevr due to from pid 2938]
+12-30 18:52:58.555   528  1065 I am_kill : [0,2598,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,0,isolated not needed]
+12-30 18:52:58.768   528   564 I am_proc_died: [0,2598,com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,0,10]
+12-30 18:52:59.635   528  2422 I am_proc_died: [0,2184,com.android.dynsystem,985,19]
+12-30 18:54:32.936   528  1418 I am_kill : [0,2983,com.phonevr,0,stop com.phonevr due to from pid 3179]
+== times not responding: 0
