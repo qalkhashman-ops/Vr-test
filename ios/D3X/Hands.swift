@@ -14,7 +14,7 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private(set) var tanX: Float = 1.2, tanY: Float = 0.9
     private(set) var eyeToCamera = V3(-0.060, 0.022, -0.055)
     /// Changes to the lens chosen in the settings.
-    func relens() { queue.async { [self] in session.stopRunning(); for i in session.inputs { session.removeInput(i) }; for o in session.outputs { session.removeOutput(o) }; both = false; camera() } }
+    func relens() { queue.async { [self] in session.stopRunning(); closeRoom(); for i in session.inputs { session.removeInput(i) }; for o in session.outputs { session.removeOutput(o) }; both = false; camera() } }
     var found: (([Seen], Double, Double) -> Void)?, failed: ((String) -> Void)?
     var wantBoth = false, two = true, keep = false
     var latest: (px: CVPixelBuffer, taken: Double)?       // the camera's picture and when it was taken, while the real room is shown
@@ -37,9 +37,22 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             camera()
         }
     }
-    func stop() { queue.async { [self] in session.stopRunning(); solo = nil; duo = nil } }
+    func stop() { queue.async { [self] in session.stopRunning(); closeRoom(); solo = nil; duo = nil } }
     private func say(_ s: String) { DispatchQueue.main.async { self.failed?(s) } }
+    /// Set while the room tracker has the camera. The newest look of it is for the main thread.
+    private var room: RoomEye?, cannotWalk = false; var shot: Shot?
+    private func closeRoom() { if let r = room { r.stop(); room = nil; DispatchQueue.main.async { self.shot = nil } } }
+    private func startRoom() -> Bool {
+        guard Cfg.it.mode == 2, Cfg.it.walk, !cannotWalk else { return false }
+        if !RoomEye.works { cannotWalk = true; say("This iPhone cannot track the room, so the windows follow you when you walk."); return false }
+        let r = RoomEye(queue, eyeToCamera); room = r
+        r.shot = { [weak self] s in DispatchQueue.main.async { self?.shot = s } }
+        r.seen = { [weak self, weak r] px, taken, tx, ty in guard let self = self, r != nil, self.room === r else { return }; self.tanX = tx; self.tanY = ty; self.read(px, taken, CACurrentMediaTime()) }
+        r.failed = { [weak self] why in guard let self = self else { return }; self.cannotWalk = true; self.say("The room tracker stopped: \(why). Windows follow you when you walk."); self.relens() }
+        r.start(); return true
+    }
     private func camera() {
+        if startRoom() { return }
         let real = Cfg.it.mode == 2, kinds: [AVCaptureDevice.DeviceType] = (real ? Cfg.it.seeWide : Cfg.it.wide) ? [.builtInUltraWideCamera, .builtInWideAngleCamera] : [.builtInWideAngleCamera, .builtInUltraWideCamera]
         guard let dev = kinds.lazy.compactMap({ AVCaptureDevice.default($0, for: .video, position: .back) }).first, let input = try? AVCaptureDeviceInput(device: dev) else { say("No camera found. Look at things and tap the screen to click."); return }
         session.beginConfiguration(); session.sessionPreset = .inputPriority
@@ -81,6 +94,9 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let px = CMSampleBufferGetImageBuffer(s) else { return }
         let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px); tanY = tanX * (h < w ? Float(h) / Float(w) : 0.75)
         let from = CACurrentMediaTime(); var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
+        read(px, taken, from)
+    }
+    private func read(_ px: CVPixelBuffer, _ taken: Double, _ from: Double) {
         if keep { let shot = (px: px, taken: taken); DispatchQueue.main.async { self.latest = shot } }
         guard let one = solo else { return }
         // about 30 readings a second are plenty, the drawing smooths between them. With no hand in sight half of that will find one.

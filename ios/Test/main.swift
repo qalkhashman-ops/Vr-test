@@ -25,6 +25,19 @@ let look = LookTyper(); let keysAt = [CGRect(x: 0, y: 0, width: 90, height: 90),
 print("typed after \(typed) ms"); if typed.count != 1 || abs(typed[0] - 1000) > 40 { exit(1) }
 // aiming never presses, however long. Reaching out presses once, where the finger was before it. Pulling back and reaching out again presses again
 let jab = Poke(); var jabs = [0, 0, 0]; for i in 0..<360 { let far: Float = i < 200 ? 0.02 * Float(sin(Double(i) * 0.05)) : i < 240 ? 0.13 * Float(i - 200) / 40 : i < 280 ? 0.13 - 0.13 * Float(i - 240) / 40 : i < 320 ? 0.13 * Float(i - 280) / 40 : 0.13; _ = jab.steady(Geo.norm(V3(0, i < 200 ? 0 : 0.02, -1))); if jab.step(0.016, "a", 0, 0, 0, 0, far, 0.1) { jabs[i < 200 ? 0 : i < 280 ? 1 : 2] += 1 } }; print("finger press \(jabs) (should be 0 1 1)"); if jabs != [0, 1, 1] { exit(1) }
+// a walk through a real room: the tracker looks 30 times a second, 55 ms late, in its own room that is turned by some angle. A window must stay where it was put.
+func strode(_ x: Double) -> Double { let r = 0.45; if x <= 0 { return 0 }; return x < r ? x * x / 2 / r : x - r / 2 }
+func placeAt(_ t: Double) -> V3 { let s = Float((strode(t - 2) - strode(t - 5)) * 0.9 - (strode(t - 7) - strode(t - 9))); return V3(s * 0.6, 0, -s * 0.8) }
+for angle in [Float(0), 1.1, -2.6, 3.0] {
+    let st = Steps(); var win: (Float, Float, Float) = (0.2, -0.05, 2), look: Shot?, lookAt = -1.0, off: Float = 0, rest: Float = 0, t = 0.0; let put = Geo.dirOf(0.2, -0.05) * 2
+    func way(_ t: Double) -> M3 { Geo.ry(0.5 * sin(Float(t) * 0.9)) }
+    while t < 14 {
+        if t - 0.055 - lookAt > 1 / 30.0 { lookAt = t - 0.055; let q = max(0, lookAt), r = Geo.ry(angle); look = Shot(ok: true, turn: r * way(q), at: r.rot(placeAt(q)) + V3(5, 1, 0), taken: lookAt) }
+        if let m = st.step(look, way(max(0, t - 0.055)), t, 0.03) { win = Geo.moved(win.0, win.1, win.2, m) }
+        let e = simd_length(Geo.dirOf(win.0, win.1) * win.2 - (put - placeAt(t + 0.03))); if t > 0.3 { off = max(off, e) }; if t > 11 { rest = max(rest, e) }; t += 1 / 60.0
+    }
+    print("walking, tracker turned by \(angle): window off by \(off * 100) cm on the way, \(rest * 100) cm at the end"); if off > 0.075 || rest > 0.02 { exit(1) }
+}
 let turn = Sweep(); var turned: Float = 0; for _ in 0..<3 { for i in 0..<40 { if let d = turn.step(0.016, true, i < 30 ? 0 : Float(i - 30) * 0.05, 0) { turned += d.0 } }; for _ in 0..<30 { _ = turn.step(0.016, false, 0, 0) } }; print("three turns add up to \(turned)"); if abs(turned - 1.35) > 0.06 { exit(1) }
 let wheel = Glider(); var rolled: Float = 0; for _ in 0..<120 { rolled += wheel.step(0.016, 1, 340) }; let going = rolled; for _ in 0..<60 { rolled += wheel.step(0.016, 0, 340) }; print("scrolled \(going), then \(rolled - going) more"); if going < 400 || going > 620 || rolled - going > 190 { exit(1) }
 // a small hand on the lap never acts, a real one at once, also when it reaches out afterwards
