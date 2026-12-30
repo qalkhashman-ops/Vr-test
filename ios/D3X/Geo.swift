@@ -54,7 +54,7 @@ extension Comparable { func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(se
 
 /// One flat rectangle hanging in space, facing the viewer. Always a plane, never bent.
 struct Quad {
-    let c: V3, r: V3, n: V3, u: V3, hw: Float, hh: Float
+    var c: V3; let r: V3, n: V3, u: V3, hw: Float, hh: Float
     init(_ yaw: Float, _ pitch: Float, _ dist: Float, _ hw: Float, _ hh: Float, _ tilt: Bool) {
         self.hw = hw; self.hh = hh
         c = Geo.dirOf(yaw, pitch) * dist
@@ -62,6 +62,8 @@ struct Quad {
         n = tilt ? V3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) : V3(sin(yaw), 0, cos(yaw))
         u = simd_cross(n, r)
     }
+    /// Moved sideways in its own plane, in metres.
+    func aside(_ x: Float) -> Quad { var q = self; q.c += r * x; return q }
     func point(_ ax: Float, _ ay: Float) -> V3 { c + r * (ax * hw) + u * (ay * hh) }
     /// Where a ray from the head crosses this plane: across -1..1, up -1..1, distance.
     func hit(_ d: V3) -> V3? {

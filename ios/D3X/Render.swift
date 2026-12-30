@@ -65,10 +65,29 @@ final class Render {
     func forget(_ p: Panel) { if p.tex != 0 { EAGLContext.setCurrent(ctx); glDeleteTextures(1, &p.tex); p.tex = 0 } }
     private func common(_ p: Prog, _ head: M3, _ e: V3, _ v: [Float], _ st: [Float]) { p.use(); glUniformMatrix3fv(p.u("uRot"), 1, GLboolean(GL_TRUE), head.list); p.f3("uEye", e); p.f4("uView", v); glUniformMatrix4fv(p.u("uST"), 1, GLboolean(GL_FALSE), st); p.f2("uSlice", 0, 1) }
     private func quad() { glDrawArrays(GLenum(GL_TRIANGLE_STRIP), 0, 4) }
-    /// A rounded window plus a little room around it for the edge light.
-    private func shape(_ q: Quad, _ c: V3, _ k: Float, _ rad: Float) {
-        let hw = q.hw * k, hh = q.hh * k, pad = 0.07 * min(k, 1) * max(1, hw)
-        panel.f3("uC", c); panel.f3("uR", q.r * hw); panel.f3("uU", q.u * hh); panel.f2("uHalf", hw, hh); panel.f2("uGrow", 1 + pad / hw, 1 + pad / hh); panel.f("uRad", min(rad * k, hh)); quad()
+    /// One window, bar or menu, ready to be drawn for both eyes.
+    private final class Sheet { let p: Panel, look: Look; var blobs: [Float] = [], melt: Float = 0.06, light: [Float]?, growX: Float = 1, growY: Float = 1; init(_ p: Panel, _ l: Look) { self.p = p; look = l } }
+    /// Works out once per picture what every piece of glass looks like, and which drops still belong to the bar.
+    private func glass(_ list: [Panel], _ head: M3) -> [Sheet] {
+        var all: [Sheet] = []
+        for p in list where !p.dead && p.tex != 0 && (p.ring.map { !$0.gone } ?? p.goo.alive) {
+            if p.headLocked { p.yaw = Geo.yawOf(head) }; let q = p.outline
+            let s = Sheet(p, p.ring != nil ? Look(c: q.c, q: q, hw: q.hw, hh: q.hh, rad: q.hh, far: p.dist / 1.9) : p.goo.look(q, p.slices > 1 ? q.hh : 30 * p.width / Float(p.pw), p.dist)); all.append(s)
+            if let r = p.ring { s.blobs = r.blobs; s.melt = r.melt; if r.glint.w > 0.01 { s.light = [r.glint.x, r.glint.y, r.glint.z * 0.97, r.glint.z * 0.97] } }
+            // the bar swells under the icon the cursor is on
+            if p.slices > 1 && p.goo.w > 0.9 { for i in p.lift.indices { let l = p.lift[i].x; if l > 0.04 { s.blobs += [p.slotX(Float(i)), 0, q.hh * (0.80 + 0.40 * l), 1] } }; s.melt = 0.07 }
+            if p.flow.alpha > 0.01 { let r = p.flow.rect
+                if p.slices > 1 { let w = Float(p.pw) / Float(p.slices), a = p.slotX(r[0] / w), z = p.slotX(r[2] / w - 1); s.light = [(a + z) / 2, 0, (z - a) / 2 + 0.066, 0.066] }
+                else { let w = Float(p.pw), h = Float(p.ph); s.light = [((r[0] + r[2]) / w - 1) * s.look.hw, (1 - (r[1] + r[3]) / h) * s.look.hh, (r[2] - r[0]) / w * s.look.hw, (r[3] - r[1]) / h * s.look.hh] } }
+        }
+        let every = all; all.removeAll { s in
+            let g = s.p.goo; guard g.travelling, let from = g.source, let bar = every.first(where: { $0.p.goo === from }) else { g.stuck = false; return false }
+            guard let d = Look.drop(s.look, g, bar.look) else { return false }; bar.blobs += [d.0.x, d.0.y, d.0.z, 1]; bar.melt = max(bar.melt, d.1); return true
+        }
+        for s in all { let l = s.look, g = s.p.goo, pad = 0.166 * l.far + g.ripple * l.far + (s.blobs.isEmpty ? 0 : s.melt * 0.3); var x: Float = 0, y: Float = 0; let b = s.blobs
+            for i in 0..<(b.count / 4) { x = max(x, abs(b[i * 4]) + b[i * 4 + 2] - l.hw); y = max(y, abs(b[i * 4 + 1]) + b[i * 4 + 2] - l.hh) }
+            s.growX = 1 + (pad + x + abs(g.lagX)) / l.hw; s.growY = 1 + (pad + y + abs(g.lagY)) / l.hh }
+        return all
     }
 
     func draw(_ vr: VRController, _ now: Double) {
@@ -97,6 +116,7 @@ final class Render {
             view[eye] = [(a + b) / 2, (top - low) / 2, (b - a) / 2, (top + low) / 2]
         }
         let poses = vr.pointers.map { p -> [V3]? in p.active && !p.gaze ? p.track.pose(now + lookAhead).map { js in js.map { $0 + p.shift } } ?? p.demo : nil }
+        let sheets = glass(list, head)
         for eye in 0..<2 {
             let vw = view[eye], half: Float = cfg.mode == 1 ? 0 : (eye == 0 ? -1 : 1) * cfg.ipd / 2000, e = head.rot(V3(half, 0, 0))
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), envFbo[eye]); glViewport(0, 0, GLsizei(envN), GLsizei(envN * SH / SW)); glDisable(GLenum(GL_BLEND))
@@ -113,18 +133,22 @@ final class Render {
             glEnable(GLenum(GL_BLEND)); glBlendFunc(GLenum(GL_ONE), GLenum(GL_ONE_MINUS_SRC_ALPHA))
             common(panel, head, e, vw, flipped); glActiveTexture(GLenum(GL_TEXTURE1)); glBindTexture(GLenum(GL_TEXTURE_2D), envTex[eye]); glActiveTexture(GLenum(GL_TEXTURE0)); panel.i("uRoom", 1); panel.i("uTex", 0)
             panel.f("uTime", time); panel.f("uLite", 0); panel.f2("uSize", Float(SW), Float(SH)); panel.f2("uBend", 1.25 / vw[2], 1.25 / vw[3]); panel.f("uDay", day)
-            for p in list where !p.dead && p.tex != 0 && p.drawn && p.pop.x > 0.02 {
-                glBindTexture(GLenum(GL_TEXTURE_2D), p.tex); if p.headLocked { p.yaw = Geo.yawOf(head) }
-                let pop = p.pop.x, grow = 0.72 + 0.28 * pop, n = Float(p.slices)
-                panel.f("uAlpha", (pop * 1.25).clamped(0, 1)); panel.f("uFar", p.dist / 1.9); panel.f("uHover", p.hover.x); panel.f("uHeld", p.held.x); panel.f2("uHot", p.hotX, p.hotY)
+            for s in sheets {
+                let p = s.p, l = s.look, g = p.goo, n = Float(p.slices)
+                glBindTexture(GLenum(GL_TEXTURE_2D), p.tex)
+                panel.f("uAlpha", p.ring != nil ? 1 : g.alpha); panel.f("uShow", p.drawn ? g.show : 0); panel.f("uFar", l.far); panel.f("uHover", p.hover.x); panel.f("uHeld", p.held.x); panel.f2("uHot", p.hotX, p.hotY); panel.f("uGlow", cfg.edge)
                 let count = min(p.solids.count / 4, 24); panel.i("uSolids", count); if count > 0 { glUniform4fv(panel.u("uSolid[0]"), GLsizei(count), p.solids) }
-                panel.f("uPlain", 0)
-                if p.slices > 1 { let b = Quad(p.yaw, p.pitch, p.dist + 0.07, p.width * 0.5 + 0.11, p.width / n * 0.78, p.tilt); panel.f("uPlate", 1); shape(b, b.c, 1, b.hh) }
-                panel.f("uPlate", 0); panel.f("uPlain", p.slices > 1 ? 1 : 0)
-                for (i, q) in p.quads.enumerated() {
-                    let l = p.lift[i].x; panel.f2("uSlice", Float(i) / n, 1 / n)
-                    if p.slices > 1 { panel.f("uHover", l); panel.f2("uHot", -9, -9) }
-                    shape(q, q.c * (1 - 0.05 * l), grow * (1 + 0.22 * l), p.slices > 1 ? q.hh * 0.44 : p.round ? q.hh : 30 * p.width / Float(p.pw))
+                panel.f("uPlain", 0); panel.f("uPlate", p.slices > 1 ? 1 : 0); panel.f("uBase", p.ring == nil ? 1 : 0); panel.f2("uSlice", 0, 1)
+                panel.f2("uLag", g.lagX, g.lagY); panel.f2("uGrab", g.grabX, g.grabY); panel.f2("uRip", g.ripple * l.far, g.phase)
+                let k = min(s.blobs.count / 4, 12); panel.i("uBlobs", k); panel.f("uK", s.melt); panel.f("uRing", p.ring?.reach ?? 0); if k > 0 { glUniform4fv(panel.u("uBlob[0]"), GLsizei(k), s.blobs) }
+                panel.f("uBtnA", s.light == nil ? 0 : p.ring.map { $0.glint.w * 1.4 } ?? p.flow.alpha * g.show); if let z = s.light { panel.f4("uBtn", z); panel.f("uBtnR", p.slices > 1 || p.ring != nil ? 9 : 0.016 * l.far) }
+                panel.f2("uHalf", l.hw, l.hh); panel.f("uRad", l.rad); panel.f2("uGrow", s.growX, s.growY); panel.f3("uC", l.c); panel.f3("uR", l.q.r * l.hw); panel.f3("uU", l.q.u * l.hh); quad()
+                if p.slices > 1 && p.drawn && g.show > 0.01 {                  // the icons float on the bar and trail with it
+                    panel.f("uPlain", 1); panel.f2("uGrow", 1, 1)
+                    for (i, q) in p.quads.enumerated() {
+                        let up = p.lift[i].x, size = (0.8 + 0.2 * g.show) * (1 + 0.22 * up), x = p.slotX(Float(i)) - g.grabX * l.hw, y = g.grabY * l.hh, m = 1 - exp(-(x * x + y * y) / ((l.hw + l.hh) * (l.hw + l.hh)) * 3.5)
+                        panel.f2("uSlice", Float(i) / n, 1 / n); panel.f3("uC", q.c * (1 - 0.05 * up) - q.r * (g.lagX * m) - q.u * (g.lagY * m)); panel.f3("uR", q.r * (q.hw * size)); panel.f3("uU", q.u * (q.hh * size)); quad()
+                    }
                 }
             }
             glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA))

@@ -31,6 +31,7 @@ final class DirEuro {
 struct Spring {
     var x: Float; private var v: Float = 0
     init(_ x: Float) { self.x = x }
+    mutating func set(_ to: Float) { x = to; v = 0 }
     mutating func step(_ goal: Float, _ dt: Float, _ stiff: Float = 210, _ damp: Float = 20) {
         var left = dt
         while left > 0 { let h = min(left, 0.008); v += ((goal - x) * stiff - v * damp) * h; x += v * h; left -= h }

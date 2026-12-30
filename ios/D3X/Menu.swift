@@ -38,8 +38,9 @@ struct MenuView: View {
                     slide("Scroll speed", $cfg.pace, 0.4...2.5, String(format: "%.1fx", cfg.pace)); slide("Look at a key for", $cfg.lookWait, 0.4...3, String(format: "%.1f s", cfg.lookWait))
                 }
                 box("Comfort") {
-                    slide("Interface sounds", $cfg.fx, 0...1, cfg.fx < 0.01 ? "Off" : "\(Int(cfg.fx * 100))%"); slide("Warm light", $cfg.warm, 0...1, "\(Int(cfg.warm * 100))%"); slide("Brightness", $cfg.bright, 0.25...1, "\(Int(cfg.bright * 100))%")
+                    slide("Interface sounds", $cfg.fx, 0...1, cfg.fx < 0.01 ? "Off" : "\(Int(cfg.fx * 100))%"); slide("Edge glow", $cfg.edge, 0...1, cfg.edge < 0.01 ? "Off" : "\(Int(cfg.edge * 100))%"); slide("Warm light", $cfg.warm, 0...1, "\(Int(cfg.warm * 100))%"); slide("Brightness", $cfg.bright, 0.25...1, "\(Int(cfg.bright * 100))%")
                     Toggle("Lying down", isOn: $cfg.lying); Text("The room turns with your head, on your back or on your side. Press Recentre once you lie comfortably.").font(.subheadline).foregroundColor(.secondary)
+                    Text("Windows move like liquid"); pick(Cfg.liquids, $cfg.liquid)
                     Text("Push and pull a window you hold"); pick(Cfg.pulls, $cfg.pull)
                 }
                 box("Headset fit") {

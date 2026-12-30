@@ -136,7 +136,7 @@ final class VRController: UIViewController {
     }
 
     // ---------- every frame ----------
-    private enum Grab { case none, touch, move, resize }
+    private enum Grab { case none, touch, move, resize, lift }                // lift: pinching an icon of the bar. Let go and it is a click, move or keep holding and the bar comes along
     private var grab = Grab.none, owner: Pointer?, target: Panel?, gx: CGFloat = 0, gy: CGFloat = 0, offYaw: Float = 0, offPitch: Float = 0, slipped = false, slipX: CGFloat = 0, slipY: CGFloat = 0, dwellAt = V3(0, 0, -1), dwellT: Float = 0
     typealias Hit = (p: Panel, x: CGFloat, y: CGFloat, d: Float)
     func panelAt(_ d: V3) -> Hit? {
@@ -156,8 +156,12 @@ final class VRController: UIViewController {
     /// The window whose bar is under the cursor. A window in front of it wins.
     private func barAt(_ d: V3) -> Panel? { for p in panels.reversed() where p.visible && !p.dead && !p.closing && !p.headLocked { if p.onBar(d) { return p.pinned ? nil : p }; if p.hit(d) != nil { return nil } }; return nil }
     /// The window a fist points at: the one under it, else one that is close by.
-    private func fistAt(_ d: V3) -> Panel? { let l = panels.reversed().filter { $0.movable }; return l.first { $0.hit(d) != nil } ?? l.first { $0.hit(d, margin: 0.17 * $0.dist) != nil } }
-    private func take(_ t: Panel, _ p: Pointer, _ now: Double) { target = t; grab = .move; byFist = p.fisted; t.slow = p.fisted; path = []; sound(.grab, 1, t); tick(); offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir); if let r = reach(p, now) { pull.start(r, t.goalDist, (p.fisted ? Cfg.calmFist : Cfg.calmPinch)[Cfg.it.pull]) } }
+    private func fistAt(_ d: V3) -> Panel? { let l = panels.reversed().filter { $0.movable }; return l.first { $0.hit(d) != nil || $0.portable && $0.beside(d) == 0 } ?? l.min { $0.beside(d) < $1.beside(d) }.flatMap { $0.beside(d) < 0.17 ? $0 : nil } }
+    private func take(_ t: Panel, _ p: Pointer, _ now: Double) { target = t; grab = .move; byFist = p.fisted; t.slow = p.fisted; path = []; tap = nil; t.goo.grabX = (t.hotX * 2 - 1).clamped(-1, 1); t.goo.grabY = (t.hotY * 2 - 1).clamped(-1, 1); t.goo.shake(0.005 * Cfg.it.much); sound(.grab, 1, t); tick(); offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir); if let r = reach(p, now) { pull.start(r, t.goalDist, (p.fisted ? Cfg.calmFist : Cfg.calmPinch)[Cfg.it.pull]) } }
+    private var tap: V3?, pressDir = V3(0, 0, -1)
+    /// The place in the room that was pressed last, and on what. New windows grow out of it.
+    private var pressAt: V3?, pressTime = -9.0; private weak var pressOn: Panel?
+    var pressed: (at: V3, on: Panel?)? { CACurrentMediaTime() - pressTime < 1.5 ? pressAt.map { ($0, pressOn) } : nil }
     private var byFist = false, path: [(t: Double, y: Float, p: Float, d: Float)] = []
     /// An opening fist gives a last little jolt. The window stays where it was just before.
     private func steady(_ t: Panel) { let now = CACurrentMediaTime(); guard byFist, let q = path.last(where: { now - $0.t > 0.17 }), abs(Geo.wrap(q.y - t.goalYaw)) + abs(q.p - t.goalPitch) < 0.30 else { return }; t.goalYaw = q.y; t.goalPitch = q.p; t.goalDist = q.d; apps.placeKeyboard() }
@@ -207,8 +211,8 @@ final class VRController: UIViewController {
         }
         for p in panels { p.ready = false }; for p in pointers where p.active && !p.idle && owner == nil && !p.gaze { barAt(p.dir)?.ready = true }
         for p in panels {
-            p.animate(dt, grabbed: p === target && (grab == .move || grab == .resize) || sweep.on && apps.carried(p), hovered: p === hp, slice: p === hp ? hs : -1)
-            if p.closing && p.pop.x < 0.04 { p.dead = true; p.web?.close(); p.onClose?(); render?.forget(p); p.build = nil; p.items = []; p.typing = nil }
+            p.animate(dt, grabbed: p === target && (grab == .move || grab == .resize) || sweep.on && apps.carried(p), hovered: p === hp, slice: p === hp ? hs : -1, much: cfg.much)
+            if p.closing && !p.goo.alive { p.dead = true; p.web?.close(); p.onClose?(); render?.forget(p); p.build = nil; p.items = []; p.typing = nil }
         }
         panels.removeAll { $0.dead }
         apps.hover(hp, now); hoverTick(hp, hs, now)
@@ -241,20 +245,21 @@ final class VRController: UIViewController {
     }
     private func press(_ p: Pointer, _ now: Double) {
         owner = p; grab = .none; target = nil; p.clickAt = now
-        if p.fisted { if let t = fistAt(p.dir) { apps.focus(t); take(t, p, now) }; return }
+        if p.fisted { if let t = fistAt(p.dir) { apps.hold(t); take(t, p, now) }; return }
         if p.poking, let d = p.poke.at { p.dir = d }                    // where the finger was before the push
         if !p.gaze && !p.poking && apps.typing && !p.right.close && panelAt(p.dir) == nil { return }            // a hand far away, pointing at nothing, does not type
         if !p.gaze && !p.poking && apps.typing { let o = panelAt(p.dir)?.p; if o == nil || apps.isKeys(o) { apps.pressLooked(); return } }
-        if let t = barAt(p.dir) { apps.focus(t); take(t, p, now); return }
+        if let t = barAt(p.dir) { apps.hold(t); take(t, p, now); return }
         guard let h = panelAt(p.dir) else { return }
-        let t = h.p; target = t; (gx, gy) = beside(t, h.x, h.y); slipped = false
+        let t = h.p; pressAt = p.dir * h.d; pressOn = t; pressTime = now; target = t; (gx, gy) = beside(t, h.x, h.y); slipped = false
         if t.chrome {
             apps.focus(t)
             if t.inCorner(gx, gy) { grab = .resize; sound(.grab, 0.7, t); return }
             if gy < t.bar && gx < CGFloat(t.pw) - t.btn * 3 { return }
             if !t.pinned && !p.poking && t.idle(gx, gy) { take(t, p, now); return }                                    // empty parts of a window move it too
         }
-        if !p.poking { sound(.click, t.buttonAt(gx, gy) != nil ? 0.9 : 0.45, t) }
+        t.goo.shake(0.0025 * Cfg.it.much); if !p.poking { sound(.click, t.buttonAt(gx, gy) != nil ? 0.9 : 0.45, t) }
+        if t.portable && !p.poking { grab = .lift; pressDir = p.dir; return }
         // no waiting for the fingers to open again: a button works as soon as they touch
         if t.instant(gx, gy) { t.down(gx, gy); t.up(gx, gy, cancel: false); target = nil; return }
         firm = t.buttonAt(gx, gy).map { $0.width < $0.height * 6 } == true ? 4 : p.gaze ? 1 : 1.6       // on a button the hand may wander a lot and it is still a click, not a drag
@@ -274,10 +279,18 @@ final class VRController: UIViewController {
             if slipped { gx = h.0 - slipX; gy = h.1 - slipY; t.move(gx, gy) }
         case .move: t.goalYaw = Geo.wrap(Geo.rayYaw(p.dir) + offYaw); t.goalPitch = (Geo.rayPitch(p.dir) + offPitch).clamped(-1, 1.2); if let r = reach(p, now) { t.goalDist = pull.step(r, dt).clamped(0.45, 5) }; path.append((now, t.goalYaw, t.goalPitch, t.goalDist)); if path.count > 40 { path.removeFirst() }; apps.placeKeyboard()
         case .resize: let q = t.quads[0]; if let h = q.hit(p.dir) { t.goalWidth = (abs(h.x) * q.hw * 2 + 0.02).clamped(0.4, 5); apps.placeKeyboard() }
+        case .lift: let moved = simd_dot(p.dir, pressDir) < 0.9964; if moved || now - p.clickAt > 0.65 { apps.hold(t); take(t, p, now); tap = moved ? nil : pressDir }     // 5 degrees
         case .none: break
         }
     }
-    private func release(_ cancel: Bool) { if let t = target, !t.dead, grab == .move || grab == .resize { if grab == .move { steady(t) }; sound(.drop, grab == .move ? 1 : 0.7, t) }; if grab == .touch, let t = target, !t.dead { t.up(gx, gy, cancel: cancel) }; owner?.down = false; owner = nil; target = nil; grab = .none }
+    private func release(_ cancel: Bool) {
+        // the icon of the bar works when the fingers open again without having gone anywhere
+        if let t = target, !t.dead {
+            let now = CACurrentMediaTime(), still = tap.map { q in owner.map { simd_dot($0.dir, q) > 0.9985 && now - $0.clickAt < 1.6 } ?? false } ?? false, click = !cancel && (grab == .lift || grab == .move && still)
+            if grab == .move { t.goo.shake(0.007 * Cfg.it.much); if t.portable { apps.keepDock(click) } }; tap = nil
+            if click { pressTime = now; owner?.down = false; owner = nil; target = nil; grab = .none; t.down(gx, gy); t.up(gx, gy, cancel: false); return }
+        }
+        if let t = target, !t.dead, grab == .move || grab == .resize { if grab == .move { steady(t) }; sound(.drop, grab == .move ? 1 : 0.7, t) }; if grab == .touch, let t = target, !t.dead { t.up(gx, gy, cancel: cancel) }; owner?.down = false; owner = nil; target = nil; grab = .none }
 
     // ---------- pointer finger up or down: scroll ----------
     private let glider = Glider(); private var rolling: Panel?, rollX: CGFloat = 0, rollY: CGFloat = 0, rolls = false, rolled: Float = 0; private weak var roller: Pointer?
@@ -296,11 +309,11 @@ final class VRController: UIViewController {
     }
 
     /// Tells about the new moves once, a while after the start.
-    private var newsAt: Float = 0; private let fresh = ["New: sounds, warm light and lying down mode. See Settings", "New: a game controller works. The stick scrolls, A or X clicks"]
+    private var newsAt: Float = 0; private let fresh = ["New: move the bottom bar. Pinch it and hold, or make a fist at it", "New: liquid windows and glowing edges. Change them in Settings"]
     private func news(_ dt: Float) {
-        if Cfg.it.news >= 24 || Demo.on { return }; let was = newsAt; newsAt += dt
+        if Cfg.it.news >= 28 || Demo.on { return }; let was = newsAt; newsAt += dt
         for i in fresh.indices { let at = 7 + Float(i) * 4.2; if was < at && newsAt >= at { apps.say(fresh[i]) } }
-        if newsAt > 16 { Cfg.it.news = 24; Cfg.it.save() }
+        if newsAt > 16 { Cfg.it.news = 28; Cfg.it.save() }
     }
 
     // ---------- two fingers up: carry every window ----------
@@ -335,6 +348,6 @@ final class VRController: UIViewController {
         if let h = h { linger = Cfg.it.twoHands ? 1.6 : 6; if !used { put(h, false) } } else if used { linger = max(linger, 1.2) } else { linger -= dt }
         if linger <= 0 { apps.closeWheel() }
     }
-    func close(_ p: Panel) { if p.chrome && p.visible { sound(.close, 1, p) }; if target === p { target = nil; grab = .none }; p.closing = true; p.visible = false }
+    func close(_ p: Panel) { if p.chrome && p.visible { sound(.close, 1, p) }; if p.visible { p.goo.via(pressed.flatMap { $0.on === p ? $0.at : nil }, nil) }; if target === p { target = nil; grab = .none }; p.closing = true; p.visible = false }
     func raise(_ p: Panel) { if panels.last !== p { panels.removeAll { $0 === p }; panels.append(p) } }
 }

@@ -20,7 +20,9 @@ final class Panel {
     let id: String, pw: Int, ph: Int, chrome: Bool, slices: Int, step: Float, tilt: Bool
     var yaw: Float = 0, pitch: Float = 0, dist: Float = 1.9, width: Float
     var goalYaw: Float = 0, goalPitch: Float = 0, goalDist: Float = 1.9, goalWidth: Float
-    var pop = Spring(0), hover = Spring(0), held = Spring(0), lift: [Spring]
+    let goo = Goo(); var flow = Flow()
+    var ring: Ring?                                 // set for the palm menu: it is drawn as single drops
+    var hover = Spring(0), held = Spring(0), lift: [Spring]
     var visible = true, closing = false, dead = false, pinned = false, round = false, headLocked = false, drawn = false
     var hotX: Float = 0, hotY: Float = 0, solids: [Float] = []
     var tex: GLuint = 0, sized = false
@@ -44,18 +46,36 @@ final class Panel {
     func place(_ y: Float, _ p: Float, _ d: Float? = nil, snap: Bool = true) { goalYaw = y; goalPitch = p; if let d = d { goalDist = d }; if snap { yaw = y; pitch = p; dist = goalDist } }
     func shift(_ y: Float, _ p: Float, snap: Bool) { goalYaw = Geo.wrap(goalYaw + y); goalPitch += p; if snap { yaw = goalYaw; pitch = goalPitch } }
 
-    func animate(_ dt: Float, grabbed: Bool, hovered: Bool, slice: Int) {
-        if visible { pop.step(1, dt) } else { pop.step(0, dt, 320, 34) }
+    /// much: how liquid everything moves, 0 stiff .. 1.
+    func animate(_ dt: Float, grabbed: Bool, hovered: Bool, slice: Int, much: Float) {
         hover.step(hovered ? 1 : 0, dt, 160, 24); held.step(grabbed ? 1 : ready ? 0.5 : 0, dt, 160, 24)
-        for i in lift.indices { lift[i].step(!hovered || slice < 0 || slices == 1 ? 0 : i == slice ? 1 : abs(i - slice) == 1 ? 0.3 : 0, dt, 320, 22) }
-        if headLocked { return }
+        for i in lift.indices { lift[i].step(!hovered || slice < 0 || slices == 1 ? 0 : i == slice ? 1 : abs(i - slice) == 1 ? 0.3 : 0, dt, 300, 26 - 10 * much) }
+        var under: [Float]?
+        if hovered && visible {
+            if slices > 1 { if slice >= 0 { let w = Float(pw) / Float(slices); under = [Float(slice) * w, 0, Float(slice + 1) * w, Float(ph)] } }
+            else if ring == nil, let b = buttonAt(CGFloat(hotX) * CGFloat(pw), CGFloat(1 - hotY) * CGFloat(ph)) { under = [Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)] }
+        }
+        flow.step(dt, under); goo.ready = drawn; ring?.step(dt, visible, much)
+        if headLocked { goo.step(dt, visible, much: much); return }
+        let oy = yaw, op = pitch
         let k = 1 - exp(-dt * (grabbed ? (slow ? 10 : 17) : 8))
         yaw = Geo.wrap(yaw + Geo.wrap(goalYaw - yaw) * k); pitch += (goalPitch - pitch) * k; dist += (goalDist - dist) * k; width += (goalWidth - width) * k
+        goo.step(dt, visible, -Geo.wrap(yaw - oy) * dist / dt, (pitch - op) * dist / dt, most: 0.05 * (width + outline.hh * 2), much: much)
     }
     var quads: [Quad] {
         let w = width / Float(slices), h = width * Float(ph) / Float(pw)
-        return (0..<slices).map { Quad(yaw - (Float($0) - Float(slices - 1) / 2) * step, pitch, dist, w / 2, h / 2, tilt) }
+        let q = Quad(yaw, pitch, dist, w / 2, h / 2, tilt); return slices == 1 ? [q] : (0..<slices).map { q.aside((Float($0) - Float(slices - 1) / 2) * step * dist) }
     }
+    /// The bar at the bottom: icons on a pill of glass. It can be carried like a window.
+    var portable: Bool { slices > 1 }
+    /// Distance of an icon from the middle of the bar, metres to the right.
+    func slotX(_ i: Float) -> Float { (dist + 0.07) * (i - Float(slices - 1) / 2) * step }
+    /// The glass as one flat rectangle. For the bar: the pill behind the icons.
+    var outline: Quad { slices > 1 ? Quad(yaw, pitch, dist + 0.07, width * 0.5 + 0.11, width / Float(slices) * 0.78, tilt) : Quad(yaw, pitch, dist, width / 2, width * Float(ph) / Float(pw) / 2, tilt) }
+    /// The pill beside the icons: a pinch here takes the bar at once.
+    private func onRim(_ d: V3) -> Bool { let q = outline; guard let h = q.hit(d) else { return false }; let x = abs(h.x) * q.hw, y = h.y * q.hh; return x < q.hw + 0.05 && y < q.hh && y > -q.hh - 0.045 && (x > slotX(Float(slices - 1)) + 0.088 || abs(y) > 0.098) }
+    /// How far beside the window the cursor is, 0 on it, in radians.
+    func beside(_ d: V3) -> Float { let q = outline; guard let h = q.hit(d) else { return 9 }; return hypotf(max(0, abs(h.x) - 1) * q.hw, max(0, abs(h.y) - 1) * q.hh) / h.z }
     /// Ray to pixel position on this panel, and the distance.
     func hit(_ d: V3, clamp: Bool = false, margin: Float = 0) -> (CGFloat, CGFloat, Float)? {
         for (i, q) in quads.enumerated() {
@@ -83,7 +103,7 @@ final class Panel {
     func buttonAt(_ x: CGFloat, _ y: CGFloat) -> CGRect? { items.last { ($0.tap != nil || $0.drag != nil) && $0.rect.contains(CGPoint(x: x, y: y)) }?.rect }
     /// Is the cursor on, or a bit above, the bar that moves this window? Much bigger than the bar itself, so it is easy to catch.
     func onBar(_ d: V3) -> Bool {
-        if !chrome || !visible { return false }; guard let h = quads[0].hit(d), abs(h.x) <= 1.02, h.y >= 0 else { return false }
+        if portable { return visible && onRim(d) }; if !chrome || !visible { return false }; guard let h = quads[0].hit(d), abs(h.x) <= 1.02, h.y >= 0 else { return false }
         let y = (1 - h.y) / 2 * Float(ph); return y < 0 ? -y * width / Float(pw) < 0.055 * dist : y < Float(bar) + 14 && (h.x + 1) / 2 * Float(pw) < Float(pw) - Float(btn) * 3
     }
     /// Nothing here reacts to a touch. Such places can be used to move the window.
@@ -91,7 +111,7 @@ final class Panel {
     func inCorner(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && y > CGFloat(ph) - grip && (x < grip || x > CGFloat(pw) - grip) }
 
     /// Can a fist take this window?
-    var movable: Bool { chrome && !pinned && visible && !dead && !headLocked && !closing }
+    var movable: Bool { (chrome || portable) && !pinned && visible && !dead && !headLocked && !closing }
 
     // ---- touch, in panel pixels
     private var pressed: Int?
