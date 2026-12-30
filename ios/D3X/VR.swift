@@ -183,7 +183,7 @@ final class VRController: UIViewController {
             let fist = cfg.fist && p.track.fist && !p.menu && !p.sweeping; p.fistFor = fist ? p.fistFor + dt : 0
             if fist && owner === p && !p.fisted { if grab == .move { p.fisted = true } else if now - p.clickAt < 0.7 { release(true); p.down = false } }      // the hand was closing all the way: never a click
             if !fist { p.fisted = false } else if !p.fisted && owner == nil && p.fistFor < 0.5 && !rolls && !apps.wheelOpen && fistAt(p.dir) != nil { p.fisted = true }
-            p.dir = p.aimer.step(aim, p.pinch && !p.poking, now, dt, (Double(hands.delay) / 1000).clamped(0.02, 0.15), Cfg.brisk[min(max(cfg.glide, 0), 2)]); p.show = p.aimer.shown
+            p.dir = p.aimer.step(aim, p.pinch && !p.poking, now, dt, (Double(hands.delay) / 1000).clamped(0.02, 0.15), Cfg.brisk[min(max(cfg.glide, 0), 2)]); p.show = p.aimer.shown; if p.poking { p.dir = p.poke.steady(p.dir); p.show = p.dir }
             p.shift = (tip ?? p.track.between(now + lookAhead)).map { p.show * simd_length($0) - $0 } ?? .zero
             // The palm must be held up on purpose for most of a second. The dot fills like a clock meanwhile.
             let free = owner == nil && !apps.wheelOpen
@@ -209,7 +209,7 @@ final class VRController: UIViewController {
             p.over = h != nil; p.touch += ((p.poking && p.over ? 1 : 0) - p.touch) * (1 - exp(-dt * 9))
             if let h = h, !(p.gaze && anyHand && look == nil) { hp = h.p; hs = h.p.slices > 1 ? Int(h.x) / (h.p.pw / h.p.slices) : -1; h.p.hotX = Float(h.x) / Float(h.p.pw); h.p.hotY = 1 - Float(h.y) / Float(h.p.ph) }
         }
-        for p in panels { p.ready = false }; for p in pointers where p.active && !p.idle && owner == nil && !p.gaze { barAt(p.dir)?.ready = true }
+        for p in panels { p.ready = false; p.touched = p.reached; p.reached = 0 }; for p in pointers where p.active && !p.idle && owner == nil && !p.gaze { barAt(p.dir)?.ready = true }
         for p in panels {
             p.animate(dt, grabbed: p === target && (grab == .move || grab == .resize) || sweep.on && apps.carried(p), hovered: p === hp, slice: p === hp ? hs : -1, much: cfg.much)
             if p.closing && !p.goo.alive { p.dead = true; p.web?.close(); p.onClose?(); render?.forget(p); p.build = nil; p.items = []; p.typing = nil }
@@ -218,15 +218,15 @@ final class VRController: UIViewController {
         apps.hover(hp, now); hoverTick(hp, hs, now)
         // touching with the pointer finger
         for p in pointers.prefix(2) {
-            if !p.active || !p.poking || p.idle || owner != nil { if owner !== p { _ = p.poke.step(dt, nil, 0, 0, 0, 1); p.press *= exp(-dt * 10) }; continue }
+            if !p.active || !p.poking || p.idle || owner != nil { if owner !== p { p.poke.idle(dt); p.press *= exp(-dt * 10) }; continue }
             let h = panelAt(p.dir), t = h?.p, b = h.flatMap { $0.p.buttonAt($0.x, $0.y) }
             let page = h.map { $0.p.chrome && $0.y > $0.p.bar && !$0.p.inCorner($0.x, $0.y) } ?? false
             let key = t.flatMap { t in b.map { "\(t.id) \($0.minX) \($0.minY)" } ?? (page ? "\(t.id) page" : nil) }
-            let still: Float = b != nil || t == nil ? 0 : 0.020 * t!.dist / (t!.width / Float(t!.pw)), rests = p.track.finger == 0 || !cfg.fingerScroll || t == nil || t!.instant(h!.x, h!.y)
-            // an upright or hanging finger scrolls when it rests on a page, so there only a poke presses
-            let wait: Float = !rests ? 0 : apps.isKeys(t) ? 0.45 : b != nil ? 0.60 : 1.3, push: Float = p.aimer.pace < 0.9 ? min(p.track.push.amount, 1) : 0
-            if p.poke.step(dt, key, Float(h?.x ?? 0), Float(h?.y ?? 0), still, wait, push, p.dir) { p.pokeUntil = now + 0.09; p.press = 1; glider.stop(); tick(); sound(.click, 1, t) }
-            p.press += (max(p.poke.fill, key != nil ? push : 0) - p.press) * (1 - exp(-dt * 18))
+            let still: Float = b != nil || t == nil ? 0 : 0.020 * t!.dist / (t!.width / Float(t!.pw)), rests = cfg.rests && (p.track.finger == 0 || !cfg.fingerScroll || t == nil || t!.instant(h!.x, h!.y))
+            // resting on it presses only if the user wants that, and never where an upright or hanging finger scrolls
+            let wait: Float = !rests ? 0 : apps.isKeys(t) ? 0.45 : b != nil ? 0.60 : 1.3
+            if p.poke.step(dt, key, Float(h?.x ?? 0), Float(h?.y ?? 0), still, wait, p.track.push.far, p.aimer.pace) { p.pokeUntil = now + 0.09; p.press = 1; glider.stop(); tick(); sound(.click, 1, t) }
+            p.press += (max(p.poke.fill, min(p.poke.reach, 1)) - p.press) * (1 - exp(-dt * 24)); if let t = t { t.reached = max(t.reached, min(p.poke.reach, 1)) }
             p.dwell = max(p.dwell, p.poke.fill)
         }
         sounds.update(cfg.sounds && cfg.mode != 2 ? cfg.env : -1)
@@ -277,7 +277,7 @@ final class VRController: UIViewController {
             if now < p.pokeUntil + 0.06 { return }; guard let h = t.hit(p.dir, clamp: true) else { return }          // a poke is a click, however the finger moves meanwhile
             if !slipped && hypot(h.0 - gx, h.1 - gy) > CGFloat(0.022 * firm * t.dist / (t.width / Float(t.pw))) { slipped = true; slipX = h.0 - gx; slipY = h.1 - gy }
             if slipped { gx = h.0 - slipX; gy = h.1 - slipY; t.move(gx, gy) }
-        case .move: t.goalYaw = Geo.wrap(Geo.rayYaw(p.dir) + offYaw); t.goalPitch = (Geo.rayPitch(p.dir) + offPitch).clamped(-1, 1.2); if let r = reach(p, now) { t.goalDist = pull.step(r, dt).clamped(0.45, 5) }; path.append((now, t.goalYaw, t.goalPitch, t.goalDist)); if path.count > 40 { path.removeFirst() }; apps.placeKeyboard()
+        case .move: t.goalYaw = Geo.wrap(Geo.rayYaw(p.dir) + offYaw); t.goalPitch = (Geo.rayPitch(p.dir) + offPitch).clamped(-1, 1.2); if let r = reach(p, now) { t.goalDist = pull.step(r, dt).clamped(t.portable ? 0.95 : 0.45, 5) }; path.append((now, t.goalYaw, t.goalPitch, t.goalDist)); if path.count > 40 { path.removeFirst() }; apps.placeKeyboard()
         case .resize: let q = t.quads[0]; if let h = q.hit(p.dir) { t.goalWidth = (abs(h.x) * q.hw * 2 + 0.02).clamped(0.4, 5); apps.placeKeyboard() }
         case .lift: let moved = simd_dot(p.dir, pressDir) < 0.9964; if moved || now - p.clickAt > 0.65 { apps.hold(t); take(t, p, now); tap = moved ? nil : pressDir }     // 5 degrees
         case .none: break
@@ -309,11 +309,11 @@ final class VRController: UIViewController {
     }
 
     /// Tells about the new moves once, a while after the start.
-    private var newsAt: Float = 0; private let fresh = ["New: move the bottom bar. Pinch it and hold, or make a fist at it", "New: liquid windows and glowing edges. Change them in Settings"]
+    private var newsAt: Float = 0; private let fresh = ["New: finger press. Aim at a button, then reach out to it", "New: two fingers turn all windows from where they are, as often as you like"]
     private func news(_ dt: Float) {
-        if Cfg.it.news >= 28 || Demo.on { return }; let was = newsAt; newsAt += dt
+        if Cfg.it.news >= 29 || Demo.on { return }; let was = newsAt; newsAt += dt
         for i in fresh.indices { let at = 7 + Float(i) * 4.2; if was < at && newsAt >= at { apps.say(fresh[i]) } }
-        if newsAt > 16 { Cfg.it.news = 28; Cfg.it.save() }
+        if newsAt > 16 { Cfg.it.news = 29; Cfg.it.save() }
     }
 
     // ---------- two fingers up: carry every window ----------
@@ -324,7 +324,7 @@ final class VRController: UIViewController {
         let ok = at != nil && h!.track.twoUp && (sweep.on || owner == nil && !h!.menu)
         if h !== sweeper { steady.reset() }; sweeper = h
         let d = at.map { steady.step(Geo.norm($0), now) } ?? V3(0, 0, -1), was = sweep.on
-        if let m = sweep.step(dt, ok, Geo.rayYaw(d), Geo.rayPitch(d), apps.anchor) { apps.shiftAll(m.0, m.1) }
+        if let m = sweep.step(dt, ok, Geo.rayYaw(d), Geo.rayPitch(d)) { apps.shiftAll(m.0, m.1) }
         if sweep.on && !was { apps.closeWheel(); tick(); sound(.grab); if let r = reach(h!, now) { pullAll.start(r, 1, Cfg.calmPinch[Cfg.it.pull]) }; pulled = 1 } else if was && !sweep.on { sound(.drop) }
         if sweep.on && ok, let r = reach(h!, now) { let f = pullAll.step(r, dt); apps.scaleAll(f / pulled); pulled = f }
         for p in pointers.prefix(2) { p.sweeping = sweep.on && p === h; if !sweep.on && ok && p === h && sweep.progress > 0.25 { p.dwell = sweep.progress } }

@@ -145,22 +145,13 @@ final class PinchSense {
     }
 }
 
-/// A poke: the hand moves away from the face by a few centimetres within a moment. Read from how large the palm looks in the picture, which is the steadiest number the camera gives,
-/// and measured against where the hand was just before, so it does not matter how far the arm is stretched, and slow drifting never counts.
+/// How far away the hand is, read from how large the palm looks in the picture. That is the steadiest number the camera gives: it wobbles by about half a percent. The middle one of three readings, so a single wrong one never shows.
 final class Push {
-    private var past: [(at: Double, far: Float)] = []
-    /// 0 no push, 1 a full one.
-    private(set) var amount: Float = 0
-    static let full: Float = 0.046       // about 2.5 cm at 40 cm from the eyes
-    func reset() { past = []; amount = 0 }
-    func step(_ size: Float, _ now: Double) {
-        let q = -log(max(size, 1e-3)); if let l = past.last, now - l.at > 0.3 { past = [] }
-        past.append((now, q)); if past.count > 40 { past.removeFirst() }
-        // where it rested between .65 and .2 seconds ago: lower than most of those readings, but not the lowest, which may be a mistake
-        let old = past.filter { now - $0.at >= 0.19 && now - $0.at <= 0.65 }.map { $0.far }.sorted(); if old.count < 3 { amount = 0; return }
-        let rest = old[Int(Float(old.count) * 0.35)], here = min(q, past[past.count - 2].far)             // two readings in a row, so a single wrong one never presses
-        amount = ((here - rest - 0.012) / Push.full).clamped(0, 1.5)
-    }
+    private var last: [Float] = [0, 0, 0], n = 0, at = -9.0
+    /// Grows with the distance: .09 more is a hand that has moved 4 cm away, 40 cm from the eyes.
+    private(set) var far: Float = 0
+    func reset() { n = 0 }
+    func step(_ size: Float, _ now: Double) { if now - at > 0.3 { n = 0 }; at = now; let q = -log(max(size, 1e-3)); if n == 0 { last = [q, q, q] }; last[n % 3] = q; n += 1; far = max(min(last[0], last[1]), min(max(last[0], last[1]), last[2])) }
 }
 
 /// May this hand do anything? The hand reader also "sees" hands in blankets, in the other hand on your lap, or in people further away. They all look small. A fixed limit would throw the real hand away

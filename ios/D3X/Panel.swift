@@ -6,6 +6,7 @@ struct Item {
     var rect: CGRect
     var text = "", icon = ""
     var size: CGFloat = 26, color = UIColor.white, bg: UIColor? = nil, corner: CGFloat = 16
+    var disc = false                                // icon and name in the middle of a round button
     var left = false, fill: CGFloat = 0, lines = 1
     var slide: CGFloat? = nil                       // 0..1: draws a slider
     var tap: (() -> Void)? = nil
@@ -17,7 +18,7 @@ enum Ink {
 
 /// A flat floating screen. Its picture is drawn on the processor and shown on a flat rectangle, once per eye.
 final class Panel {
-    let id: String, pw: Int, ph: Int, chrome: Bool, slices: Int, step: Float, tilt: Bool
+    let id: String, pw: Int, ph: Int, chrome: Bool, slices: Int, tilt: Bool
     var yaw: Float = 0, pitch: Float = 0, dist: Float = 1.9, width: Float
     var goalYaw: Float = 0, goalPitch: Float = 0, goalDist: Float = 1.9, goalWidth: Float
     let goo = Goo(); var flow = Flow()
@@ -30,13 +31,14 @@ final class Panel {
     var items: [Item] = [], build: ((Panel) -> [Item])?
     var typing: ((String) -> Void)?, web: Web?, onClose: (() -> Void)?
     var slow = false                                // held by a fist: follows more softly
+    var touched: Float = 0, reached: Float = 0      // how far a finger has reached out to this window, 0..1
     var ready = false                               // glows a little when the cursor could take hold of the window here
     private var dirty = true, wait = 0.0
     var redrawEvery = 0.0
     let ctx: CGContext
 
-    init(_ id: String, _ pw: Int, _ ph: Int, _ width: Float, chrome: Bool = true, slices: Int = 1, step: Float = 0, tilt: Bool = false) {
-        self.id = id; self.pw = pw; self.ph = ph; self.width = width; goalWidth = width; self.chrome = chrome; self.slices = slices; self.step = step; self.tilt = tilt
+    init(_ id: String, _ pw: Int, _ ph: Int, _ width: Float, chrome: Bool = true, slices: Int = 1, tilt: Bool = false) {
+        self.id = id; self.pw = pw; self.ph = ph; self.width = width; goalWidth = width; self.chrome = chrome; self.slices = slices; self.tilt = tilt
         lift = [Spring](repeating: Spring(0), count: slices)
         ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: 1, y: -1)
@@ -48,7 +50,7 @@ final class Panel {
 
     /// much: how liquid everything moves, 0 stiff .. 1.
     func animate(_ dt: Float, grabbed: Bool, hovered: Bool, slice: Int, much: Float) {
-        hover.step(hovered ? 1 : 0, dt, 160, 24); held.step(grabbed ? 1 : ready ? 0.5 : 0, dt, 160, 24)
+        hover.step(hovered ? 1 + touched : 0, dt, 160, 24); held.step(grabbed ? 1 : ready ? 0.5 : 0, dt, 160, 24)
         for i in lift.indices { lift[i].step(!hovered || slice < 0 || slices == 1 ? 0 : i == slice ? 1 : abs(i - slice) == 1 ? 0.3 : 0, dt, 300, 26 - 10 * much) }
         var under: [Float]?
         if hovered && visible {
@@ -64,12 +66,14 @@ final class Panel {
     }
     var quads: [Quad] {
         let w = width / Float(slices), h = width * Float(ph) / Float(pw)
-        let q = Quad(yaw, pitch, dist, w / 2, h / 2, tilt); return slices == 1 ? [q] : (0..<slices).map { q.aside((Float($0) - Float(slices - 1) / 2) * step * dist) }
+        let q = Quad(yaw, pitch, dist, w / 2, h / 2, tilt); return slices == 1 ? [q] : (0..<slices).map { q.aside((Float($0) - Float(slices - 1) / 2) * gap) }
     }
     /// The bar at the bottom: icons on a pill of glass. It can be carried like a window.
     var portable: Bool { slices > 1 }
-    /// Distance of an icon from the middle of the bar, metres to the right.
-    func slotX(_ i: Float) -> Float { (dist + 0.07) * (i - Float(slices - 1) / 2) * step }
+    /// From icon to icon in metres. It belongs to the size of the bar and never changes with the distance, so the icons always stay inside.
+    private var gap: Float { width / Float(slices) * 1.11 }
+    /// Distance of an icon from the middle of the bar, metres to the right, on the glass a little behind the icons.
+    func slotX(_ i: Float) -> Float { (dist + 0.07) / dist * (i - Float(slices - 1) / 2) * gap }
     /// The glass as one flat rectangle. For the bar: the pill behind the icons.
     var outline: Quad { slices > 1 ? Quad(yaw, pitch, dist + 0.07, width * 0.5 + 0.11, width / Float(slices) * 0.78, tilt) : Quad(yaw, pitch, dist, width / 2, width * Float(ph) / Float(pw) / 2, tilt) }
     /// The pill beside the icons: a pinch here takes the bar at once.
@@ -177,6 +181,17 @@ final class Panel {
             Ink.pick.setFill(); UIBezierPath(roundedRect: CGRect(x: r.minX, y: y - 4, width: r.width, height: 8), cornerRadius: 4).fill()
             UIColor.white.setFill(); UIBezierPath(roundedRect: CGRect(x: r.minX, y: y - 4, width: r.width * s, height: 8), cornerRadius: 4).fill()
             UIBezierPath(ovalIn: CGRect(x: r.minX + r.width * s - 14, y: y - 14, width: 28, height: 28)).fill()
+        }
+        if i.disc {
+            // a long name gets smaller until it fits inside the circle
+            let r = i.rect.width * 0.465, box = r * 0.66, gap = r * 0.07, line = r * 0.285, top = i.rect.midY - (box + gap + line) / 2 - r * 0.02
+            ctx.saveGState(); ctx.translateBy(x: i.rect.midX - box / 2, y: top); ctx.scaleBy(x: box / 24, y: box / 24)
+            let p = SVG.path(i.icon); p.lineWidth = 1.6; p.lineCapStyle = .round; p.lineJoinStyle = .round; i.color.setStroke(); p.stroke(); ctx.restoreGState()
+            let low = top + box + gap + line - i.rect.midY, room = 2 * max(0, r * r - low * low).squareRoot() - r * 0.24
+            func font(_ z: CGFloat) -> [NSAttributedString.Key: Any] { [.font: UIFont.systemFont(ofSize: z, weight: .medium), .foregroundColor: i.color] }
+            var s = i.text, z = line; let wide = (s as NSString).size(withAttributes: font(z)).width; if wide > room { z *= max(0.66, room / wide) }
+            while s.count > 3 && (s as NSString).size(withAttributes: font(z)).width > room { s = String(s.dropLast(2)) + "\u{2026}" }
+            let size = (s as NSString).size(withAttributes: font(z)); (s as NSString).draw(at: CGPoint(x: i.rect.midX - size.width / 2, y: top + box + gap + line / 2 - size.height / 2), withAttributes: font(z)); return
         }
         var t = i.rect
         if !i.icon.isEmpty {

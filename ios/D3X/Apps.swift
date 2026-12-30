@@ -10,7 +10,7 @@ final class Apps {
 
     func start() {
         let icons: [(String, () -> Void)] = [(Ico.grid, { [unowned self] in launcher() }), (Ico.web, { [unowned self] in browser() }), (Ico.play, { [unowned self] in youtube() }), (Ico.chat, { [unowned self] in discord() }), (Ico.hill, { [unowned self] in rooms() }), (Ico.set, { [unowned self] in settings() }), (Ico.aim, { [unowned self] in vr.recenter(); say("Centred") }), (Ico.half, { [unowned self] in cfg.light.toggle(); cfg.save(); say(cfg.light ? "Light mode" : "Dark mode") })]
-        dock = Panel("dock", 160 * icons.count, 160, 0.15 * Float(icons.count), chrome: false, slices: icons.count, step: 0.098, tilt: true)
+        dock = Panel("dock", 160 * icons.count, 160, 0.15 * Float(icons.count), chrome: false, slices: icons.count, tilt: true)
         dock.build = { _ in icons.enumerated().map { i, a in Item(rect: CGRect(x: 160 * i, y: 0, width: 160, height: 160), icon: a.0, tap: a.1) } }
         if abs(cfg.dockYaw) > 1.2 { cfg.dockYaw = 0; cfg.dockPitch = dockLow; cfg.dockDist = dockFar }; dock.place(cfg.dockYaw, cfg.dockPitch, cfg.dockDist); vr.panels.append(dock)
         toast = Panel("toast", 900, 90, 0.85, chrome: false); toast.build = { [unowned self] _ in [Item(rect: R(20, 5, 860, 80), text: toastText, size: 27, lines: 2)] }; toast.place(0, 0.34, 1.5); toast.headLocked = true; toast.visible = false; vr.panels.append(toast)
@@ -110,8 +110,9 @@ final class Apps {
     private func choose(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ name: String, _ all: [String], _ now: Int, _ p: Panel, _ set: @escaping (Int) -> Void) -> [Item] {
         let k = w / CGFloat(all.count); return [Item(rect: R(x, y, w, 32), text: name, left: true)] + all.enumerated().map { n, t in var b = button(R(x + k * CGFloat(n), y + 36, k - 8, 52), t, n == now) { [unowned self, unowned p] in set(n); cfg.save(); p.refresh() }; b.size = all.count > 4 ? 19 : 22; return b }
     }
+    private var second = false                      // the settings have two pages, so nothing hides behind the bar
     func settings() {
-        let p = window("settings", "Settings", 1200, 1800, 1.75) { [unowned self] p in
+        let p = window("settings", "Settings", 1200, 1230, 1.6) { [unowned self] p in
             let a: CGFloat = 30, b: CGFloat = 620, w: CGFloat = 550; var i = [Item]()
             i += choose(a, 78, w, "Hand style", Cfg.hands, cfg.hand, p) { [unowned self] in cfg.hand = $0 }
             i += choose(a, 180, w, "View", ["Stereo", "Mono", "Passthrough"], cfg.mode, p) { [unowned self] in cfg.mode = $0 }
@@ -119,7 +120,7 @@ final class Apps {
             i += choose(a, 384, w, "Type on the keyboard by", ["Pinching", "Looking"], cfg.lookType ? 1 : 0, p) { [unowned self] in cfg.lookType = $0 == 1 }
             i += choose(a, 486, w, "Look to click when no hand is seen", ["Off", "On"], cfg.dwell ? 1 : 0, p) { [unowned self] in cfg.dwell = $0 == 1 }
             i += choose(a, 588, w, "Hands to track (from next start)", ["One (faster)", "Two"], cfg.twoHands ? 1 : 0, p) { [unowned self] in cfg.twoHands = $0 == 1 }
-            i += choose(b, 726, w, "Press buttons with your pointer finger", ["Off", "On"], cfg.poke ? 1 : 0, p) { [unowned self] in cfg.poke = $0 == 1 }
+            i += choose(b, 726, w, "Pointer finger: aim, then reach out to press", Cfg.pokes, !cfg.poke ? 0 : cfg.rests ? 2 : 1, p) { [unowned self] in cfg.poke = $0 > 0; cfg.rests = $0 == 2 }
             i += choose(a, 798, w, "Room sounds (rain, waves, wind, thunder)", ["Off", "On"], cfg.sounds ? 1 : 0, p) { [unowned self] in cfg.sounds = $0 == 1 }
             i += choose(a, 900, w, "Cursor follows your hand", Cfg.glides, cfg.glide, p) { [unowned self] in cfg.glide = $0 }
             i += choose(b, 930, w, "Camera shutter", ["Short (sharper)", "Automatic"], cfg.sharp ? 0 : 1, p) { [unowned self] in cfg.sharp = $0 == 0; vr.hands.relens() }
@@ -144,7 +145,9 @@ final class Apps {
             i += slider(R(b, 548, w, 88), "Look at a key for (shorter types faster)", 0.4, 3, cfg.lookWait, String(format: "%.1f s", cfg.lookWait)) { [unowned self] in cfg.lookWait = $0 }
             i += [button(R(a, 704, 548, 60), "Reset lens") { [unowned self] in cfg.standardLens() }, button(R(b, 642, 265, 60), "Recentre") { [unowned self] in vr.recenter(); vr.sound(.aim) }, button(R(b + 283, 642, 265, 60), "Main menu") { [unowned self] in vr.leave() }]
             let h = vr.hands, n = vr.pointers.first { !$0.gaze && $0.active }, w8 = vr.panels.last { $0.web != nil }?.web
-            i.append(Item(rect: R(120, 1665, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
+            i.append(Item(rect: R(120, 1665, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3))
+            i = i.filter { ($0.rect.minY > 720) == self.second }.map { a in var b = a; if self.second { b.rect.origin.y -= 648 }; return b }
+            i.append(button(R(330, 1145, 540, 60), second ? "Back to the first page" : "More settings", true) { [unowned self, unowned p] in second.toggle(); p.refresh() }); return i }
         p?.redrawEvery = 0.5
     }
 
@@ -160,7 +163,6 @@ final class Apps {
     func carried(_ p: Panel) -> Bool { !p.pinned && !p.headLocked && p !== wheel }
     /// The window that leads when all are carried together.
     var front: Panel? { focused.flatMap { $0.visible && !$0.closing && carried($0) ? $0 : nil } ?? vr.panels.last { $0.chrome && $0.visible && !$0.closing && carried($0) } ?? dock }
-    var anchor: Float { (focused.flatMap { $0.visible && !$0.closing && carried($0) ? $0 : nil } ?? vr.panels.last { $0.chrome && $0.visible && !$0.closing && carried($0) } ?? dock).goalYaw }
     func shiftAll(_ y: Float, _ p: Float, snap: Bool = false) { let to = (rise + p).clamped(-0.4, 0.7), up = to - rise; rise = to; swept = Geo.wrap(swept + y); for q in vr.panels where carried(q) { q.shift(y, up, snap: snap) } }
     func unsweep() { if swept != 0 || rise != 0 { shiftAll(-swept, -rise, snap: true) }; swept = 0; rise = 0; if stretch != 1 { for q in vr.panels where carried(q) { q.goalDist /= stretch }; stretch = 1 }; if abs(Geo.wrap(dock.goalYaw)) > 1.2 { homeDock(true) } }
 
@@ -214,7 +216,7 @@ final class Apps {
         // another page: the drops run together and bud out again. The same page: they stay
         if name != page { let m: Float = 0.60 / 760; wheel.ring = Ring(all.indices.map { i in let a = 2 * Float.pi * Float(i) / Float(all.count) - .pi / 2; return V3(Float(far) * cos(a) * m, -Float(far) * sin(a) * m, Float(side) * 0.465 * m) }, (back == nil ? 116 : 84) * m, stands: !page.isEmpty); page = name }
         ring = all.indices.map { i in let a = 2 * CGFloat.pi * CGFloat(i) / CGFloat(all.count) - .pi / 2; return R(380 + far * cos(a) - side / 2, 380 + far * sin(a) - side / 2, side, side) }; lit = -1
-        wheel.build = { [unowned self] _ in (chosen >= 0 && chosen < ring.count ? [Item(rect: ring[chosen].insetBy(dx: 13, dy: 13), bg: Ink.pick, corner: side / 2)] : []) + all.enumerated().map { i, x in Item(rect: ring[i], text: x.1, icon: x.0, tap: x.2) } + [Item(rect: R(back == nil ? 270 : 300, 300, back == nil ? 220 : 160, 160), text: middle, size: back == nil ? 44 : 32, bg: back == nil ? nil : Ink.raise, corner: 80, tap: back)] }
+        wheel.build = { [unowned self] _ in (chosen >= 0 && chosen < ring.count ? [Item(rect: ring[chosen].insetBy(dx: 13, dy: 13), bg: Ink.pick, corner: side / 2)] : []) + all.enumerated().map { i, x in Item(rect: ring[i], text: x.1, icon: x.0, disc: true, tap: x.2) } + [Item(rect: R(back == nil ? 270 : 300, 300, back == nil ? 220 : 160, 160), text: middle, size: back == nil ? 44 : 32, bg: back == nil ? nil : Ink.raise, corner: 80, tap: back)] }
         wheel.refresh()
     }
     func hover(_ p: Panel?, _ now: Double) {

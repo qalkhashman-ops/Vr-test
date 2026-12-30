@@ -61,51 +61,64 @@ final class LookTyper {
     }
 }
 
-/// Two fingers held up carry every window at once.
+/// Two fingers held up carry every window at once. They turn exactly as far as the hand does, from wherever they are: a second turn goes on where the first one ended.
 final class Sweep {
     private(set) var on = false
-    static let hold: Float = 0.45, near: Float = 0.6
+    static let hold: Float = 0.45
     var progress: Float { (held / Sweep.hold).clamped(0, 1) }
     private var held: Float = 0, gone: Float = 0, lastYaw: Float = 0, lastPitch: Float = 0
-    func step(_ dt: Float, _ shown: Bool, _ yaw: Float, _ pitch: Float, _ anchor: Float) -> (Float, Float)? {
+    func step(_ dt: Float, _ shown: Bool, _ yaw: Float, _ pitch: Float) -> (Float, Float)? {
         if !on {
             held = shown ? held + dt : max(0, held - dt * 3)
             if held < Sweep.hold || !shown { return nil }
-            on = true; gone = 0; lastYaw = yaw; lastPitch = pitch
-            let away = Geo.wrap(yaw - anchor)
-            return (abs(away) > Sweep.near ? away : 0, 0)
+            on = true; gone = 0; lastYaw = yaw; lastPitch = pitch; return (0, 0)
         }
         if !shown { gone += dt; if gone > 0.25 { on = false; held = 0 }; return nil }
-        gone = 0
-        let d = (Geo.wrap(yaw - lastYaw), pitch - lastPitch); lastYaw = yaw; lastPitch = pitch; return d
+        if gone > 0.10 { lastYaw = yaw; lastPitch = pitch }                      // out of sight for a moment: go on from where the hand is now, without a leap
+        gone = 0; let d = (Geo.wrap(yaw - lastYaw), pitch - lastPitch); lastYaw = yaw; lastPitch = pitch; return d
     }
     func stop() { on = false; held = 0 }
 }
 
-/// Pressing with the pointer finger, almost like touching: put the fingertip on something and poke, or just rest it there for a moment.
-/// It presses once. To press again pull the finger back and poke again, or leave and come back.
+/// Pressing with the pointer finger, like a real button. First aim: raising the arm and finding the button never press anything. Once the finger rests on a button for a moment, the button waits a few centimetres
+/// in front of the hand. Reach out to it, slowly or quickly, and it is pressed when you get there. Pull back a little to press again.
 final class Poke {
+    /// 0..1: how far the hand has come towards the button, 1 touches it.
+    private(set) var reach: Float = 0
+    /// Only when resting presses as well: 0..1, how much of the wait is over.
     private(set) var fill: Float = 0
-    /// Where the fingertip was just before the poke. A push always moves it a little.
+    /// Where the finger aimed before it reached out. Reaching out always moves it a little.
     private(set) var at: V3?
-    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0, rest: Float = 0, here: Float = 0, ready = false, time: Float = 0, trail: [(t: Float, key: String, dir: V3)] = []
-    func reset() { fill = 0; on = nil; done = false; away = 0; rest = 0; here = 0; ready = false; at = nil; trail = [] }
-    /// key: what the fingertip is on, nil for nothing. still: how far it may wander, for places without a button. wait: seconds of resting that press, 0 for never.
-    /// push: 0..1 how far the finger pokes forward. dir: where it points. True when it presses.
-    func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float, _ push: Float = 0, _ dir: V3? = nil) -> Bool {
-        time += dt; rest -= dt; if let k = key, let d = dir { trail.append((time, k, d)); if trail.count > 40 { trail.removeFirst() } }
-        guard let key = key else { fill = 0; away += dt; here = 0; if away > 0.35 { on = nil; done = false }; return false }
-        away = 0; let far = hypotf(px - x, py - y); if push < 0.30 { ready = true }
-        if key != on { on = key; x = px; y = py; fill = 0; done = false; here = 0 }
-        else if still > 0 && far > still { x = px; y = py; fill = 0; if far > still * 1.5 { done = false } }
-        here += dt
-        if ready && push >= 1 && rest <= 0 && here > 0.10 {
-            ready = false; fill = 0; done = true; rest = 0.30
-            at = trail.last { $0.t <= time - 0.22 && $0.key == key }?.dir ?? trail.first { $0.key == key && time - $0.t < 0.22 }?.dir ?? dir; return true
+    static let aim: Float = 0.28, full: Float = 0.080
+    private var base: Float = 0, has = false, on: String?, here: Float = 0, lock: V3?, held: Float = 0, done = false, time: Float = 0, raw: V3?, gone: Float = 0
+    private var x: Float = 0, y: Float = 0, rested = false, away: Float = 0, rest: Float = 0, trail: [(t: Float, key: String, dir: V3)] = []
+    func reset() { reach = 0; fill = 0; at = nil; has = false; on = nil; here = 0; lock = nil; done = false; raw = nil; rested = false; away = 0; rest = 0; trail = [] }
+    /// While the hand reaches out the cursor stays with the button. Call with every new direction of the finger.
+    func steady(_ d: V3) -> V3 { raw = d; guard let l = lock else { return d }; return Geo.norm(l + (d - l) * 0.22) }
+    /// The finger is not pointing. After a moment everything starts again.
+    func idle(_ dt: Float) { gone += dt; if gone > 0.15 { reset() } }
+    private func follow(_ far: Float, _ dt: Float, _ tau: Float) { base = has ? base + (far - base) * (1 - exp(-dt / tau)) : far; has = true }
+    /// key: what the finger is on, nil for nothing. far: from Push. pace: how fast the cursor moves, radians a second. True when it presses.
+    /// wait: seconds of resting that press as well, 0 for never. still: how far it may wander meanwhile, for places without a button.
+    func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float, _ far: Float, _ pace: Float) -> Bool {
+        gone = 0; time += dt; rest -= dt
+        if let l = lock, let d = raw, simd_dot(d, l) > 0.9855 {
+            held += dt; if held > 1.3 { follow(far, dt, 1.4) }                  // half a reach that goes nowhere is forgotten. Further than 10 degrees away it was no reach
+            reach = ((far - base - 0.010) / Poke.full).clamped(0, 1.4)
+            if !done && reach >= 1 { done = true; at = l; fill = 0; rested = true; return true }
+            if done && reach < 0.55 { done = false }; if reach < 0.10 { lock = nil }; return false
         }
-        if done || rest > 0 || wait <= 0 { fill = 0; return false }
+        if lock != nil { lock = nil; here = 0; done = false }
+        if let k = key, let d = raw { trail.append((time, k, d)); if trail.count > 40 { trail.removeFirst() } }
+        guard let key = key else { fill = 0; reach = 0; here = 0; away += dt; follow(far, dt, 0.09); if away > 0.35 { on = nil; rested = false }; return false }
+        away = 0; let moved = hypotf(px - x, py - y)
+        if key != on { on = key; here = 0; x = px; y = py; fill = 0; rested = false } else if still > 0 && moved > still { x = px; y = py; fill = 0; if moved > still * 1.5 { rested = false } }
+        here = pace < 0.55 ? here + dt : max(0, here - dt * 2)
+        if here < Poke.aim { follow(far, dt, 0.09); reach = 0 }                  // still finding it: wherever the hand is now, it has not reached out yet
+        else { follow(far, dt, far < base ? 0.15 : 5); reach = ((far - base - 0.010) / Poke.full).clamped(0, 1); if reach > 0.16 { held = 0; done = false; lock = trail.last { $0.t <= time - 0.16 && $0.key == key }?.dir ?? raw } }
+        if rested || wait <= 0 || rest > 0 || reach > 0.10 { fill = 0; return false }
         fill += dt / wait; if fill < 1 { return false }
-        fill = 0; done = true; rest = wait; x = px; y = py; at = dir; return true
+        fill = 0; rested = true; rest = wait; at = raw; return true
     }
 }
 

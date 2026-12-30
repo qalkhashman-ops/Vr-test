@@ -34,7 +34,7 @@ struct MenuView: View {
                 box("Room") { list(Cfg.order.map { Cfg.rooms[$0] }, Cfg.order.firstIndex(of: cfg.env) ?? 0) { cfg.env = Cfg.order[$0] }; pick(["Night", "Day"], Binding(get: { cfg.light ? 1 : 0 }, set: { cfg.light = $0 == 1 })); slide("Room lights", $cfg.dim, 0...1, "\(Int(cfg.dim * 100))%"); Text("Room sounds (rain, waves, wind)").padding(.top, 4); pick(["Off", "On"], Binding(get: { cfg.sounds ? 1 : 0 }, set: { cfg.sounds = $0 == 1 })); Text("Storm bed has lightning. Rainforest and Beach flash softly at night.").font(.subheadline).foregroundColor(.secondary) }
                 box("Hands") { list(Cfg.hands, cfg.hand) { cfg.hand = $0 }; pick(["One hand (faster)", "Two hands"], Binding(get: { cfg.twoHands ? 1 : 0 }, set: { cfg.twoHands = $0 == 1 })); Text("Camera for hands").padding(.top, 4); pick(["Main", "Ultra-wide"], Binding(get: { cfg.wide ? 1 : 0 }, set: { cfg.wide = $0 == 1 })); Text(cfg.wide ? "Sees more, but hands are less exact." : "Best for hands. Your hands fade when they reach the edge of its view.").font(.subheadline).foregroundColor(.secondary) }
                 box("Finger moves") {
-                    Toggle("Grab windows with a fist", isOn: $cfg.fist); Toggle("Touch buttons with one finger", isOn: $cfg.poke); Toggle("Scroll with a finger up or down", isOn: $cfg.fingerScroll)
+                    Toggle("Grab windows with a fist", isOn: $cfg.fist); Toggle("Press buttons with one finger", isOn: $cfg.poke); Toggle("Scroll with a finger up or down", isOn: $cfg.fingerScroll)
                     slide("Scroll speed", $cfg.pace, 0.4...2.5, String(format: "%.1fx", cfg.pace)); slide("Look at a key for", $cfg.lookWait, 0.4...3, String(format: "%.1f s", cfg.lookWait))
                 }
                 box("Comfort") {
@@ -48,7 +48,7 @@ struct MenuView: View {
                     pill("Back to standard") { cfg.standardLens() }
                 }
                 box("In VR") {
-                    Text("Pinch to click, or touch a button with your pointer finger: a small poke forward presses it. Close your hand to a fist at a window to grab it anywhere, or pinch its top bar: reach out to push it away, pull your hand back to bring it closer. Drag a lower corner to change its size. Hold an open palm to your face for a menu. Point one finger up or down to scroll. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
+                    Text("Pinch to click, or press with your pointer finger: aim at a button, then reach out to it. Close your hand to a fist at a window to grab it anywhere, or pinch its top bar: reach out to push it away, pull your hand back to bring it closer. Drag a lower corner to change its size. Hold an open palm to your face for a menu. Point one finger up or down to scroll. Point two fingers up, with the others closed, to carry all windows. Look at a key to type it.").font(.subheadline).foregroundColor(.secondary)
                 }
             }.padding(.horizontal, 20).padding(.bottom, 30)
         }

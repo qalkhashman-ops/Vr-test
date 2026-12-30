@@ -141,7 +141,7 @@ final class Render {
                 panel.f("uPlain", 0); panel.f("uPlate", p.slices > 1 ? 1 : 0); panel.f("uBase", p.ring == nil ? 1 : 0); panel.f2("uSlice", 0, 1)
                 panel.f2("uLag", g.lagX, g.lagY); panel.f2("uGrab", g.grabX, g.grabY); panel.f2("uRip", g.ripple * l.far, g.phase)
                 let k = min(s.blobs.count / 4, 12); panel.i("uBlobs", k); panel.f("uK", s.melt); panel.f("uRing", p.ring?.reach ?? 0); if k > 0 { glUniform4fv(panel.u("uBlob[0]"), GLsizei(k), s.blobs) }
-                panel.f("uBtnA", s.light == nil ? 0 : p.ring.map { $0.glint.w * 1.4 } ?? p.flow.alpha * g.show); if let z = s.light { panel.f4("uBtn", z); panel.f("uBtnR", p.slices > 1 || p.ring != nil ? 9 : 0.016 * l.far) }
+                panel.f("uBtnA", s.light == nil ? 0 : p.ring.map { $0.glint.w * 1.4 } ?? p.flow.alpha * g.show * (1 + 0.9 * p.touched)); if let z = s.light { panel.f4("uBtn", z); panel.f("uBtnR", p.slices > 1 || p.ring != nil ? 9 : 0.016 * l.far) }
                 panel.f2("uHalf", l.hw, l.hh); panel.f("uRad", l.rad); panel.f2("uGrow", s.growX, s.growY); panel.f3("uC", l.c); panel.f3("uR", l.q.r * l.hw); panel.f3("uU", l.q.u * l.hh); quad()
                 if p.slices > 1 && p.drawn && g.show > 0.01 {                  // the icons float on the bar and trail with it
                     panel.f("uPlain", 1); panel.f2("uGrow", 1, 1)
@@ -157,7 +157,7 @@ final class Render {
             mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
-                let d = p.cursorDist, at = p.show * d, g = p.grip, see: Float = p.over || p.gaze ? 1 : 0.45, ring = d * (0.0225 - 0.0115 * g), size = d * (0.0062 + 0.0030 * g)
+                let d = p.cursorDist, at = p.show * d, g = p.poking ? max(p.grip, p.press.clamped(0, 1)) : p.grip, see: Float = p.over || p.gaze ? 1 : 0.45, ring = d * (0.0225 - 0.0115 * g), size = d * (0.0062 + 0.0030 * g)
                 // a ring as wide as the fingers are apart, with a dot in the middle. It closes as they close.
                 func put(_ kind: Float, _ alpha: Float, _ fill: Float, _ z: Float) { dot.f("uRing", kind); dot.f("uAlpha", alpha); dot.f("uGrip", 1); dot.f("uFill", fill); dot.f3("uC", at); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
                 put(1, 0.92 * see, 0, ring); put(0, see, 0, size); if p.dwell > 0.01 { put(0, see, p.dwell, d * 0.0155) }
