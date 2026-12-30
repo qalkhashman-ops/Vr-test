@@ -123,6 +123,8 @@ final class PinchSense {
     private var t = -1.0, before: Float = 1, low: Float = 1, armed = false, apart: Float = 0, near = 0
     /// forget also makes a hand that shows up already pinched open once before it can click.
     func lost(_ forget: Bool) { on = false; t = -1; apart = 0; near = 0; closing = 0; if forget { armed = false } }
+    /// The other fingers are folded: a fist or a pointing hand, whose thumb lies near the pointer finger without meaning a click.
+    func pause(_ raw: Float, _ now: Double) { gap = raw; before = raw; t = now; near = 0; closing = 0; armed = false }
     @discardableResult
     func step(_ raw: Float, _ now: Double, _ ease: Float, _ whole: Bool = true) -> Bool {
         let dt: Float = t < 0 ? 0.05 : Float(now - t).clamped(0.004, 0.3); if t < 0 { before = raw }; t = now
@@ -140,6 +142,24 @@ final class PinchSense {
             if apart > 0.06 { on = false; near = 0; apart = 0; if raw > limit + 0.05 { armed = true } }
         }
         before = raw; return on
+    }
+}
+
+/// A poke: the hand moves away from the face by a few centimetres within a moment. Read from how large the palm looks in the picture, which is the steadiest number the camera gives,
+/// and measured against where the hand was just before, so it does not matter how far the arm is stretched, and slow drifting never counts.
+final class Push {
+    private var past: [(at: Double, far: Float)] = []
+    /// 0 no push, 1 a full one.
+    private(set) var amount: Float = 0
+    static let full: Float = 0.046       // about 2.5 cm at 40 cm from the eyes
+    func reset() { past = []; amount = 0 }
+    func step(_ size: Float, _ now: Double) {
+        let q = -log(max(size, 1e-3)); if let l = past.last, now - l.at > 0.3 { past = [] }
+        past.append((now, q)); if past.count > 40 { past.removeFirst() }
+        // where it rested between .65 and .2 seconds ago: lower than most of those readings, but not the lowest, which may be a mistake
+        let old = past.filter { now - $0.at >= 0.19 && now - $0.at <= 0.65 }.map { $0.far }.sorted(); if old.count < 3 { amount = 0; return }
+        let rest = old[Int(Float(old.count) * 0.35)], here = min(q, past[past.count - 2].far)             // two readings in a row, so a single wrong one never presses
+        amount = ((here - rest - 0.012) / Push.full).clamped(0, 1.5)
     }
 }
 
@@ -169,11 +189,17 @@ final class HandTrack {
     private(set) var twoUp = false
     /// Only the pointer finger straight, the others folded in.
     private(set) var pointing = false
+    /// While pointing: 1 the finger stands upright, -1 it hangs down, 0 it points at something.
+    private(set) var finger = 0
+    /// All four fingers folded in.
+    private(set) var fist = false
+    let push = Push()
+    private var foldedAt = -9.0, was4: [Float] = [1.4, 1.4, 1.4, 1.4], fistFor: Float = 0, openFor: Float = 0, rise: Float = 0, across: Float = 0
     var palmShown: Bool { sure && facing > 0.74 && straight > 1.45 && up > 0.55 && !pinch.on && pinch.gap > 0.35 && palm.speed < 0.22 }
 
     func lost(_ forget: Bool) {
         palm.reset(); for i in 0..<21 { parts[i].reset() }
-        near.reset(); hasOffs = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; far = []; reach = [1.4, 1.4, 1.4, 1.4]
+        near.reset(); hasOffs = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; finger = 0; fist = false; fistFor = 0; openFor = 0; foldedAt = -9; rise = 0; across = 0; push.reset(); far = []; reach = [1.4, 1.4, 1.4, 1.4]
         if forget { proof = 0 }
         pinch.lost(forget)
     }
@@ -204,16 +230,27 @@ final class HandTrack {
         // a single point that leaps away while the hand does not is ignored once
         for i in 0..<21 { let q = p[i] - c; if t >= 0 && odds[i] == 0 && simd_length(parts[i].ahead(now) - q) > 0.020 { odds[i] = 1; continue }; odds[i] = 0; parts[i].add(q, now, trust) }
         let dt: Float = t < 0 ? 0.03 : Float(now - t).clamped(0.004, 0.2); t = now
-        judge(x, y, m, ray, now, dt, ease, label, tips, whole)
-        let shut = pinch.on || pinch.gap < pinch.open * 0.80 || pinch.closing > 0.7, g: Float = !hasOffs ? 1 : pinch.on ? 0 : 1 - exp(-dt * (shut ? 0.4 : 5)); hasOffs = true
+        lean(p, m, dt); judge(x, y, m, ray, now, dt, ease, label, tips, whole)
+        let folded = fist || !pointing && now - foldedAt < 0.12, shut = folded || pinch.on || pinch.gap < pinch.open * 0.80 || pinch.closing > 0.7, g: Float = !hasOffs ? 1 : pinch.on || folded ? 0 : 1 - exp(-dt * (shut ? 0.4 : 5)); hasOffs = true
         offs += (p[4] * 0.56 + p[8] * 0.44 - c - offs) * g
+    }
+    /// Does the pointer finger stand upright, hang down, or neither? From its line in the picture, against the real up and down. Its guessed depth is no help.
+    private func lean(_ p: [V3], _ m: [V3], _ dt: Float) {
+        let u = Geo.norm(p[5]), a = p[8] - p[5], flat = a - u * simd_dot(a, u), l = simd_length(flat), e = Geo.norm(V3(0, 1, 0) - u * u.y), k = 1 - exp(-dt * 14)
+        rise += (simd_dot(flat, e) / max(l, 1e-4) - rise) * k; across += (l / max(simd_length(m[8] - m[5]), 0.02) - across) * k
     }
     private func judge(_ x: [Float], _ y: [Float], _ m: [V3], _ ray: V3, _ now: Double, _ dt: Float, _ ease: Float, _ label: Int, _ tips: Bool, _ whole: Bool) {
         // Only the picture decides whether the fingers touch. The guessed depth is off by centimetres even when they do.
         func far(_ a: Int, _ b: Int) -> Float { hypotf(x[a] - x[b], y[a] - y[b]) }
         let palmSeen = max(far(0, 9), 1.35 * far(5, 17), 1e-3)
-        let curled = reach[0] < 1.08 && reach[1] < 1.08                                 // a fist is not a pinch
-        if tips { pinch.step(far(4, 8) / palmSeen + (curled && !pinch.on ? 0.3 : 0), now, ease, whole) }
+        push.step(palmSeen, now)
+        // How far each fingertip is from the wrist, compared with its knuckle: about 1.8 straight, 1.4 loosely bent, below 1.2 folded in.
+        let far4 = (0..<4).map { i -> Float in let f = 8 + i * 4; return simd_length(m[f] - m[0]) / max(simd_length(m[f - 3] - m[0]), 0.02) }
+        // In a real pinch the middle finger stays out. With it and the ring finger folded in, the hand is a fist or it points, and the thumb near the pointer finger means nothing.
+        // On the way to a fist the thumb passes the pointer finger. All fingers fold quickly then, which never happens in a pinch: only the pointer finger moves.
+        let d0 = (far4[0] - was4[0]) / dt, d1 = (far4[1] - was4[1]) / dt, d2 = (far4[2] - was4[2]) / dt; was4 = far4
+        if far4[1] < 1.27 && far4[2] < 1.30 || d0 < -2.5 && d1 < -3.2 && d2 < -3.2 && far4[1] < 1.60 && dt < 0.15 { foldedAt = now }
+        if tips { let raw = far(4, 8) / palmSeen; if !pinch.on && now - foldedAt < 0.16 { pinch.pause(raw, now) } else { pinch.step(raw, now, ease, whole) } }
         let n = Geo.norm(simd_cross(m[5] - m[0], m[17] - m[0]))
         var bend: Float = 0; for f in [8, 12, 16, 20] { bend += simd_dot(m[f] - m[f - 3], n) / 4 }
         let bent = (bend / 0.03).clamped(-1, 1), k = max((abs(bent) - 0.25) / 0.75, 0)
@@ -223,22 +260,26 @@ final class HandTrack {
         facing += (simd_dot(n, ray) * (tag * 0.65 + proof >= 0 ? -1 : 1) - facing) * (1 - exp(-dt * 10))
         var open: Float = 9
         for i in 0..<4 {
-            let f = 8 + i * 4, r = simd_length(m[f] - m[0]) / max(simd_length(m[f - 3] - m[0]), 0.02)
+            let r = far4[i]
             open = min(open, r); reach[i] += (r - reach[i]) * (1 - exp(-dt * 12))
         }
         straight += (open - straight) * (1 - exp(-dt * 10))
         let out = min(reach[0], reach[1]), folded = max(reach[2], reach[3])
         twoUp = twoUp ? out > 1.32 && folded < 1.42 : out > 1.5 && folded < 1.22 && !pinch.on && pinch.gap > 0.4
-        let rest = max(reach[1], folded); // a thumb near the pointer finger means a pinch is coming, whatever the other fingers do
-        pointing = !pinch.on && (pointing ? reach[0] > 1.40 && rest < 1.36 && pinch.gap > 0.42 : reach[0] > 1.55 && rest < 1.20 && pinch.gap > 0.55)
+        let rest = max(reach[1], folded)
+        pointing = !pinch.on && (pointing ? reach[0] > 1.32 && rest < 1.52 : reach[0] > 1.46 && rest < 1.36)
+        if !pointing { finger = 0 } else if finger == 1 && rise > 0.72 && across > 0.68 || finger == -1 && rise < -0.62 && across > 0.50 { } else { finger = rise > 0.86 && across > 0.87 ? 1 : rise < -0.80 && across > 0.70 ? -1 : 0 }
+        let most = max(reach[0], rest), second = reach.sorted()[2]
+        if !fist { openFor = 0; fistFor = most < 1.27 && !twoUp ? fistFor + dt : 0; if fistFor > 0.09 { fist = true; pinch.lost(true) } }
+        else { fistFor = 0; openFor = second > 1.42 ? openFor + dt : 0; if openFor > 0.06 { fist = false } }
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
     func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.indices.map { c + parts[$0].at(now) } }
     /// The cursor point: between thumb and finger as they were when open. It moves only with the hand itself.
     func between(_ now: Double) -> V3? { t < 0 ? nil : palm.at(now) + offs }
     func aim(_ now: Double) -> V3? { between(now).map { Geo.norm($0) } }
-    /// Direction to the tip of the pointer finger, a touch ahead of it.
-    func tip(_ now: Double) -> V3? { if t < 0 { return nil }; let a = parts[8].at(now), b = parts[7].at(now); return Geo.norm(palm.at(now) + a + (a - b) * 0.5) }
+    /// The tip of the pointer finger.
+    func tip(_ now: Double) -> V3? { if t < 0 { return nil }; let a = parts[8].at(now), b = parts[7].at(now); return palm.at(now) + a + (a - b) * 0.2 }
     func place(_ now: Double) -> V3? { t < 0 ? nil : palm.at(now) }
 
     static func centre(_ p: [V3]) -> V3 { (p[0] + p[5] + p[9] + p[13] + p[17]) / 5 }

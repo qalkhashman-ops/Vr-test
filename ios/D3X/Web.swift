@@ -104,6 +104,8 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
     func move(_ x: CGFloat, _ y: CGFloat) { let p = css(x, y); if !moved && hypot(p.x - from.x, p.y - from.y) > 9 { moved = true }; if moved { owed.x += at.x - p.x; owed.y += at.y - p.y; scroll() }; at = p }
     private func scroll() { if sending || (abs(owed.x) < 1 && abs(owed.y) < 1) { return }; sending = true; let o = owed; owed = .zero
         view.evaluateJavaScript("(\(Web.wheel))(\(from.x),\(from.y),\(o.x),\(o.y))") { [weak self] _, _ in self?.sending = false; self?.scroll() } }
+    /// Turns the page like a mouse wheel at this spot. Above 0: towards the top.
+    func wheel(_ x: CGFloat, _ y: CGFloat, _ px: CGFloat) { from = css(x, y); owed.y -= px / zoom; scroll() }
     func up(_ x: CGFloat, _ y: CGFloat, cancel: Bool) { if cancel || moved { return }
         view.evaluateJavaScript("(\(Web.tap))(\(from.x),\(from.y))") { [weak self] r, _ in if (r as? NSNumber)?.intValue == 1 { self?.wantsKeys?() } } }
     func type(_ s: String) {

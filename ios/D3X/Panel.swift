@@ -89,6 +89,9 @@ final class Panel {
     func idle(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && buttonAt(x, y) == nil && !(web?.area.contains(CGPoint(x: x, y: y)) ?? false) }
     func inCorner(_ x: CGFloat, _ y: CGFloat) -> Bool { chrome && y > CGFloat(ph) - grip && (x < grip || x > CGFloat(pw) - grip) }
 
+    /// Can a fist take this window?
+    var movable: Bool { chrome && !pinned && visible && !dead && !headLocked && !closing }
+
     // ---- touch, in panel pixels
     private var pressed: Int?
     /// A plain button that can be clicked the moment the fingers touch, so not a slider.

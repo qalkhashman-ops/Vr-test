@@ -129,7 +129,7 @@ final class Render {
             }
             glBlendFunc(GLenum(GL_SRC_ALPHA), GLenum(GL_ONE_MINUS_SRC_ALPHA))
             mark("windows drawn"); common(hand, head, e, vw, straight); hand.f2("uGrow", 1, 1); hand.i("uStyle", cfg.hand)
-            for (i, p) in poses.enumerated() { if let p = p { drawHand(p, head, 1 - 0.7 * vr.pointers[i].edge) } }
+            for (i, p) in poses.enumerated() { if let p = p { let q = vr.pointers[i]; drawHand(p, head, 1 - 0.7 * q.edge, q.cursorDist * (0.80 + 0.19 * q.press.clamped(0, 1)), q.touch) } }
             mark("hands drawn"); common(dot, head, e, vw, straight); dot.f2("uGrow", 1, 1)
             let r = head.c0, up = head.c1
             for p in vr.pointers where p.active && !p.idle {
@@ -152,9 +152,9 @@ final class Render {
         glBindRenderbuffer(GLenum(GL_RENDERBUFFER), rb); ctx.presentRenderbuffer(Int(GL_RENDERBUFFER))
     }
     /// The hand is drawn in a plane that faces the eyes, so it keeps its shape anywhere in view.
-    private func drawHand(_ js: [V3], _ head: M3, _ alpha: Float) {
+    private func drawHand(_ js: [V3], _ head: M3, _ alpha: Float, _ at: Float, _ touch: Float) {
         let mid = js.reduce(V3(0, 0, 0), +) / 21, real = simd_length(mid); if real < 0.05 { return }
-        let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), away = 1 / (0.10 / real.clamped(0.2, 0.9) + 0.90 / 1.6)
+        let f = mid / real, r = Geo.norm(simd_cross(f, head.c1)), v = simd_cross(r, f), usual = 1 / (0.10 / real.clamped(0.2, 0.9) + 0.90 / 1.6), away = usual + (at - usual) * touch
         var p = [SIMD2<Float>](); for j in js { let d = simd_dot(j, f); if d < 0.05 { return }; p.append(SIMD2(simd_dot(j, r), simd_dot(j, v)) / d * away) }
         let s = max(simd_length(js[0] - js[9]), simd_length(js[5] - js[17]) * 1.35).clamped(0.05, 0.14) * away / real
         let m = (p[5] + p[9] + p[13] + p[17]) / 4, arm = p[0] + (p[0] - m) / max(simd_length(p[0] - m), 1e-4) * s * 0.3

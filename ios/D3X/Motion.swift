@@ -42,18 +42,21 @@ struct Spring {
 final class LookTyper {
     private(set) var key = -1
     private(set) var fill: Float = 0
-    func leave() { key = -1; fill = 0 }
-    func again() { fill = 0 }
+    /// How long this key has been looked at, in seconds.
+    private(set) var looked: Float = 0
+    private var twice = false
+    func leave() { key = -1; fill = 0; looked = 0; twice = false }
+    func again() { fill = 0; looked = 0; twice = true }
     /// The key to press now, or -1. A key is only left once the look is clearly outside it.
     func step(_ dt: Float, _ x: CGFloat, _ y: CGFloat, _ keys: [CGRect], _ wait: Float) -> Int {
         let p = CGPoint(x: x, y: y)
         var next = -1
         if key >= 0 && key < keys.count { let r = keys[key]; let m = min(r.width, r.height) * 0.24; if r.insetBy(dx: -m, dy: -m).contains(p) { next = key } }
         if next < 0 { next = keys.firstIndex { $0.insetBy(dx: -5, dy: -5).contains(p) } ?? -1 }
-        if next != key { key = next; fill = 0 }
+        if next != key { key = next; fill = 0; looked = 0; twice = false }
         if key < 0 { return -1 }
-        fill += dt / wait; if fill < 1 { return -1 }
-        fill = 0; return key
+        looked += dt; fill += dt / (twice ? wait * 1.6 : wait); if fill < 1 { return -1 }          // the same letter again takes longer, so staying on it while thinking does not double it
+        fill = 0; looked = 0; twice = true; return key
     }
 }
 
@@ -78,20 +81,41 @@ final class Sweep {
     func stop() { on = false; held = 0 }
 }
 
-/// Pressing with one outstretched finger: rest the fingertip on a button until the dot fills. It presses once, and again only after the finger has been elsewhere.
+/// Pressing with the pointer finger, almost like touching: put the fingertip on something and poke, or just rest it there for a moment.
+/// It presses once. To press again pull the finger back and poke again, or leave and come back.
 final class Poke {
     private(set) var fill: Float = 0
-    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0, rest: Float = 0
-    func reset() { fill = 0; on = nil; done = false; away = 0; rest = 0 }
-    /// key: what the fingertip is on, nil for nothing. still: how far it may wander, for places without a button. True when it presses.
-    func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float) -> Bool {
-        rest -= dt; guard let key = key else { fill = 0; away += dt; if away > 0.35 { on = nil; done = false }; return false }
-        away = 0; let far = hypotf(px - x, py - y)
-        if key != on { on = key; x = px; y = py; fill = 0; done = false }
+    /// Where the fingertip was just before the poke. A push always moves it a little.
+    private(set) var at: V3?
+    private var on: String?, x: Float = 0, y: Float = 0, done = false, away: Float = 0, rest: Float = 0, here: Float = 0, ready = false, time: Float = 0, trail: [(t: Float, key: String, dir: V3)] = []
+    func reset() { fill = 0; on = nil; done = false; away = 0; rest = 0; here = 0; ready = false; at = nil; trail = [] }
+    /// key: what the fingertip is on, nil for nothing. still: how far it may wander, for places without a button. wait: seconds of resting that press, 0 for never.
+    /// push: 0..1 how far the finger pokes forward. dir: where it points. True when it presses.
+    func step(_ dt: Float, _ key: String?, _ px: Float, _ py: Float, _ still: Float, _ wait: Float, _ push: Float = 0, _ dir: V3? = nil) -> Bool {
+        time += dt; rest -= dt; if let k = key, let d = dir { trail.append((time, k, d)); if trail.count > 40 { trail.removeFirst() } }
+        guard let key = key else { fill = 0; away += dt; here = 0; if away > 0.35 { on = nil; done = false }; return false }
+        away = 0; let far = hypotf(px - x, py - y); if push < 0.30 { ready = true }
+        if key != on { on = key; x = px; y = py; fill = 0; done = false; here = 0 }
         else if still > 0 && far > still { x = px; y = py; fill = 0; if far > still * 1.5 { done = false } }
-        if done || rest > 0 { return false }
+        here += dt
+        if ready && push >= 1 && rest <= 0 && here > 0.10 {
+            ready = false; fill = 0; done = true; rest = 0.30
+            at = trail.last { $0.t <= time - 0.22 && $0.key == key }?.dir ?? trail.first { $0.key == key && time - $0.t < 0.22 }?.dir ?? dir; return true
+        }
+        if done || rest > 0 || wait <= 0 { fill = 0; return false }
         fill += dt / wait; if fill < 1 { return false }
-        fill = 0; done = true; rest = wait; x = px; y = py; return true
+        fill = 0; done = true; rest = wait; x = px; y = py; at = dir; return true
+    }
+}
+
+/// Scrolling with an upright or hanging pointer finger. Starts softly, keeps an even pace, stops quickly.
+final class Glider {
+    private var pace: Float = 0, held: Float = 0, way = 0
+    var going: Bool { held > 0.24 }
+    func stop() { held = 0; pace = 0; way = 0 }
+    func step(_ dt: Float, _ finger: Int, _ speed: Float) -> Float {
+        held = finger != 0 && finger == way ? held + dt : 0; way = finger; let go: Float = going ? Float(finger) * speed : 0
+        pace += (go - pace) * (1 - exp(-dt * (go == 0 ? 14 : 5))); if go == 0 && abs(pace) < speed * 0.04 { pace = 0 }; return pace * dt
     }
 }
 
@@ -108,6 +132,8 @@ final class Pull {
 /// Smooths the cursor. It always stays with the point between thumb and finger: a soft spring takes out the shaking, more of it when the hand is nearly still.
 /// Nothing pulls it, holds it or guesses where it is going.
 final class Aimer {
+    /// How fast the cursor moves, radians per second.
+    var pace: Float { speed }
     private var sy: Float = 0, sp: Float = 0, vy: Float = 0, vp: Float = 0, has = false, speed: Float = 0, was = false, offY: Float = 0, offP: Float = 0, trail: [(Double, V3)] = []
     private(set) var shown = V3(0, 0, -1)
     func reset() { has = false; was = false; speed = 0; offY = 0; offP = 0; trail = [] }

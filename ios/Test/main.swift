@@ -2,7 +2,7 @@ import Foundation
 import simd
 // Replays a recording made with the Android code and checks that the iPhone code gives the same answers.
 let lines = try! String(contentsOfFile: CommandLine.arguments[1]).split(separator: "\n")
-var k = HandTrack(); var worst: Float = 0, worstGap: Float = 0, wrong = 0, n = 0
+var k = HandTrack(); var worst: Float = 0, worstGap: Float = 0, wrong = 0, n = 0, seen = [0, 0, 0, 0]
 for l in lines {
     let p = l.split(separator: " "); if p[0] == "R" { k = HandTrack(); HandTrack.names = 0.4; continue }
     let f = p.dropFirst().map { Float($0)! }
@@ -13,11 +13,19 @@ for l in lines {
         let at = Double(p[1])!, q = k.pose(at)!, a = k.aim(at)!
         for i in 0..<21 { worst = max(worst, simd_length(q[i] - V3(f[1 + i * 3], f[2 + i * 3], f[3 + i * 3]))) }
         worst = max(worst, simd_length(a - V3(f[64], f[65], f[66]))); worstGap = max(worstGap, abs(k.pinch.gap - f[67]))
-        if (k.pinch.on ? 1 : 0) != f[68] || (k.palmShown ? 1 : 0) != f[69] || (k.twoUp ? 1 : 0) != f[70] || (k.pointing ? 1 : 0) != f[71] { wrong += 1 }
+        if (k.pinch.on ? 1 : 0) != f[68] || (k.palmShown ? 1 : 0) != f[69] || (k.twoUp ? 1 : 0) != f[70] || (k.pointing ? 1 : 0) != f[71] || (k.fist ? 1 : 0) != f[75] || Float(k.finger) != f[76] || abs(k.push.amount - f[77]) > 0.05 { wrong += 1 }
+        if k.fist { seen[0] += 1 }; if k.finger == 1 { seen[1] += 1 }; if k.finger == -1 { seen[2] += 1 }; if k.push.amount >= 1 { seen[3] += 1 }
         worst = max(worst, simd_length(k.tip(at)! - V3(f[72], f[73], f[74])))
         n += 1
     }
 }
+print("moments with a fist \(seen[0]), finger up \(seen[1]), down \(seen[2]), a poke \(seen[3])"); if seen.contains(0) { exit(1) }
+// typing by looking: one second a letter, the same letter again takes longer
+let look = LookTyper(); let keysAt = [CGRect(x: 0, y: 0, width: 90, height: 90), CGRect(x: 100, y: 0, width: 90, height: 90)]; var typed = [Int](), time: Float = 0; while time < 2.4 { time += 0.016; if look.step(0.016, 40, 40, keysAt, 1) >= 0 { typed.append(Int(time * 1000)) } }
+print("typed after \(typed) ms"); if typed.count != 1 || abs(typed[0] - 1000) > 40 { exit(1) }
+// a poke presses once, where the finger was before it
+let jab = Poke(); var jabs = 0; for i in 0..<120 { let push: Float = i > 60 && i < 80 ? 1 : 0; if jab.step(0.016, "a", 0, 0, 0, 0, push, V3(0, Float(i) * 0.001, -1)) { jabs += 1 } }; print("poke pressed \(jabs) time, at \(jab.at?.y ?? -1)"); if jabs != 1 || abs((jab.at?.y ?? -1) - 0.047) > 0.003 { exit(1) }
+let wheel = Glider(); var rolled: Float = 0; for _ in 0..<120 { rolled += wheel.step(0.016, 1, 340) }; let going = rolled; for _ in 0..<60 { rolled += wheel.step(0.016, 0, 340) }; print("scrolled \(going), then \(rolled - going) more"); if going < 400 || going > 620 || rolled - going > 40 { exit(1) }
 // pressing with a finger, and pushing windows away
 let poke = Poke(); var hits = 0; for _ in 0..<20 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let early = hits; for _ in 0..<200 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let once = hits; for i in 0..<400 { if poke.step(0.016, "k\(i / 12)", 0, 0, 0, 0.48) { hits += 1 } }
 let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; for _ in 0..<80 { far = pull.step(0.60, 0.016) }; for _ in 0..<120 { back = pull.step(0.28, 0.016) }

@@ -95,7 +95,7 @@ final class Apps {
         let k = w / CGFloat(all.count); return [Item(rect: R(x, y, w, 32), text: name, left: true)] + all.enumerated().map { n, t in var b = button(R(x + k * CGFloat(n), y + 36, k - 8, 52), t, n == now) { [unowned self, unowned p] in set(n); cfg.save(); p.refresh() }; b.size = all.count > 4 ? 19 : 22; return b }
     }
     func settings() {
-        let p = window("settings", "Settings", 1200, 1170, 1.6) { [unowned self] p in
+        let p = window("settings", "Settings", 1200, 1376, 1.6) { [unowned self] p in
             let a: CGFloat = 30, b: CGFloat = 620, w: CGFloat = 550; var i = [Item]()
             i += choose(a, 78, w, "Hand style", Cfg.hands, cfg.hand, p) { [unowned self] in cfg.hand = $0 }
             i += choose(a, 180, w, "View", ["Stereo", "Mono", "Passthrough"], cfg.mode, p) { [unowned self] in cfg.mode = $0 }
@@ -107,16 +107,19 @@ final class Apps {
             i += choose(a, 798, w, "Room sounds (rain, waves, wind, thunder)", ["Off", "On"], cfg.sounds ? 1 : 0, p) { [unowned self] in cfg.sounds = $0 == 1 }
             i += choose(a, 900, w, "Cursor follows your hand", Cfg.glides, cfg.glide, p) { [unowned self] in cfg.glide = $0 }
             i += choose(b, 930, w, "Camera shutter", ["Short (sharper)", "Automatic"], cfg.sharp ? 0 : 1, p) { [unowned self] in cfg.sharp = $0 == 0; vr.hands.relens() }
+            i += choose(a, 1032, w, "Grab windows with a fist", ["Off", "On"], cfg.fist ? 1 : 0, p) { [unowned self] in cfg.fist = $0 == 1 }
+            i += choose(b, 1032, w, "Scroll by pointing one finger up or down", ["Off", "On"], cfg.fingerScroll ? 1 : 0, p) { [unowned self] in cfg.fingerScroll = $0 == 1 }
+            i += slider(R(b, 1134, w, 88), "Scroll speed", 0.4, 2.5, cfg.pace, String(format: "%.1fx", cfg.pace)) { [unowned self] in cfg.pace = $0 }
             i += choose(b, 828, w, "Camera for hands", ["Main", "Ultra-wide"], cfg.wide ? 1 : 0, p) { [unowned self] in cfg.wide = $0 == 1; vr.hands.relens() }
             i += slider(R(b, 78, w, 88), "Eye distance", 50, 74, cfg.ipd, String(format: "%.1f mm", cfg.ipd)) { [unowned self] in cfg.ipd = $0 }
             i += slider(R(b, 172, w, 88), "View size", 30, 60, cfg.lens, String(format: "%.0f", cfg.lens)) { [unowned self] in cfg.lens = $0 }
             i += slider(R(b, 266, w, 88), "Lens curve", 0, 1.6, cfg.curve, String(format: "%.2f", cfg.curve)) { [unowned self] in cfg.curve = $0 }
             i += slider(R(b, 360, w, 88), "Picture height", -10, 10, cfg.lift, String(format: "%.1f mm", cfg.lift)) { [unowned self] in cfg.lift = $0 }
             i += slider(R(b, 454, w, 88), "Pinch (higher clicks more easily)", 0.6, 1.6, cfg.pinch, String(format: "%.2fx", cfg.pinch)) { [unowned self] in cfg.pinch = $0 }
-            i += slider(R(b, 548, w, 88), "Looking time", 0.6, 4, cfg.lookWait, String(format: "%.1f s", cfg.lookWait)) { [unowned self] in cfg.lookWait = $0 }
+            i += slider(R(b, 548, w, 88), "Look at a key for (shorter types faster)", 0.4, 3, cfg.lookWait, String(format: "%.1f s", cfg.lookWait)) { [unowned self] in cfg.lookWait = $0 }
             i += [button(R(a, 704, 548, 60), "Reset lens") { [unowned self] in cfg.standardLens() }, button(R(b, 642, 265, 60), "Recentre") { [unowned self] in vr.recenter() }, button(R(b + 283, 642, 265, 60), "Main menu") { [unowned self] in vr.leave() }]
             let h = vr.hands, n = vr.pointers.first { !$0.gaze && $0.active }, w8 = vr.panels.last { $0.web != nil }?.web
-            i.append(Item(rect: R(120, 1040, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
+            i.append(Item(rect: R(120, 1246, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3)); return i }
         p?.redrawEvery = 0.5
     }
 
@@ -158,7 +161,7 @@ final class Apps {
     }
     func lookAway() { if looker.key >= 0 { looker.leave(); keys.refresh() } }
     /// Only once the look has settled on a key, so a stray pinch while the head is moving types nothing.
-    func pressLooked() { let k = looker.key; if k >= 0 && looker.fill * cfg.lookWait > 0.25 { looker.again(); vr.tick(); acts[k]() } }
+    func pressLooked() { let k = looker.key; if k >= 0 && looker.looked > 0.25 { looker.again(); vr.tick(); acts[k]() } }
 
     // ---------- the palm ring ----------
     private var ring: [CGRect] = [], lit = -1, side: CGFloat = 208
