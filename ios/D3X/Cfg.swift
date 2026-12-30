@@ -53,8 +53,14 @@ final class Cfg: ObservableObject {
         light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); wide = b("wide", false); poke = b("poke", true); rests = b("rests", false); sounds = b("sounds", false); sharp = b("sharp", true); glide = Int(f("glide", 1)); HandTrack.names = f("names", 0.4)
     }
     func save() {
-        for (k, v) in [("env2", Float(env)), ("mode", Float(mode)), ("glide", Float(glide)), ("hand", Float(hand)), ("ipd", ipd), ("lens", lens), ("curve", curve), ("lift", lift), ("pinch", pinch), ("dim", dim), ("lookWait2", lookWait), ("pace", pace), ("news", Float(news)), ("fx", fx), ("warm", warm), ("bright", bright), ("pull", Float(pull)), ("liquid", Float(liquid)), ("edge", edge), ("dockYaw", dockYaw), ("dockPitch", dockPitch), ("dockDist", dockDist), ("names", HandTrack.names)] { d.set(v, forKey: k) }
-        for (k, v) in [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide), ("poke", poke), ("rests", rests), ("fist", fist), ("lying", lying), ("fingerScroll", fingerScroll), ("sounds", sounds), ("sharp", sharp)] { d.set(v, forKey: k) }
+        var numbers: [(String, Float)] = []
+        numbers += [("env2", Float(env)), ("mode", Float(mode)), ("glide", Float(glide)), ("hand", Float(hand)), ("ipd", ipd), ("lens", lens)] as [(String, Float)]
+        numbers += [("curve", curve), ("lift", lift), ("pinch", pinch), ("dim", dim), ("lookWait2", lookWait), ("pace", pace)] as [(String, Float)]
+        numbers += [("news", Float(news)), ("fx", fx), ("warm", warm), ("bright", bright), ("pull", Float(pull)), ("liquid", Float(liquid))] as [(String, Float)]
+        numbers += [("edge", edge), ("dockYaw", dockYaw), ("dockPitch", dockPitch), ("dockDist", dockDist), ("names", HandTrack.names)] as [(String, Float)]
+        for (k, v) in numbers { d.set(v, forKey: k) }
+        let switches: [(String, Bool)] = [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide), ("poke", poke), ("rests", rests), ("fist", fist), ("lying", lying), ("fingerScroll", fingerScroll), ("sounds", sounds), ("sharp", sharp)]
+        for (k, v) in switches { d.set(v, forKey: k) }
     }
     func standardLens() { ipd = 60; lens = 42; curve = 1; lift = -3.3; save() }
 
