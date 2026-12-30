@@ -45,8 +45,21 @@ final class Panel {
     }
     deinit { }
     func refresh() { dirty = true }
-    func place(_ y: Float, _ p: Float, _ d: Float? = nil, snap: Bool = true) { goalYaw = y; goalPitch = p; if let d = d { goalDist = d }; if snap { yaw = y; pitch = p; dist = goalDist } }
-    func shift(_ y: Float, _ p: Float, snap: Bool) { goalYaw = Geo.wrap(goalYaw + y); goalPitch += p; if snap { yaw = goalYaw; pitch = goalPitch } }
+    /// Walking: where this window has moved to as seen from the eyes since it was put here, in metres, and how far it is turned away from them.
+    private var walked = V3(0, 0, 0); private(set) var turn: Float = 0; private var aim: Float = 0          // aim: how it really stands to you. turn: no more than that, so it can always be read
+    /// The head has moved by this much. The window stays where it is in the room, and keeps its angle until you look at it from far aside.
+    func walk(_ m: V3) {
+        let old = yaw; (yaw, pitch, dist) = Geo.moved(yaw, pitch, dist, m); (goalYaw, goalPitch, goalDist) = Geo.moved(goalYaw, goalPitch, goalDist, m); walked += m
+        if chrome { let d = Geo.wrap(yaw - old); aim = Geo.wrap(aim - d); turn = (turn - d).clamped(-0.95, 0.95) }
+    }
+    /// Where it would be if you had not walked: turn, height, distance.
+    var spot: (Float, Float, Float) { Geo.moved(goalYaw, goalPitch, goalDist, -walked) }
+    /// Brings it along to where you are now.
+    func unwalk() { if walked == V3(0, 0, 0) { return }; (goalYaw, goalPitch, goalDist) = spot; settle() }
+    /// This is its place now.
+    func settle() { walked = V3(0, 0, 0) }
+    func place(_ y: Float, _ p: Float, _ d: Float? = nil, snap: Bool = true) { if snap { walked = V3(0, 0, 0); turn = 0; aim = 0 }; goalYaw = y; goalPitch = p; if let d = d { goalDist = d }; if snap { yaw = y; pitch = p; dist = goalDist } }
+    func shift(_ y: Float, _ p: Float, snap: Bool) { walked = Geo.ry(y).rot(walked); goalYaw = Geo.wrap(goalYaw + y); goalPitch += p; if snap { yaw = goalYaw; pitch = goalPitch } }
 
     /// much: how liquid everything moves, 0 stiff .. 1.
     func animate(_ dt: Float, grabbed: Bool, hovered: Bool, slice: Int, much: Float) {
@@ -59,6 +72,7 @@ final class Panel {
         }
         flow.step(dt, under); goo.ready = drawn; ring?.step(dt, visible, much)
         if headLocked { goo.step(dt, visible, much: much); return }
+        if grabbed || walked == V3(0, 0, 0) { aim *= exp(-dt * 7) }; turn += (aim.clamped(-0.95, 0.95) - turn) * (1 - exp(-dt * 9))
         let oy = yaw, op = pitch
         let k = 1 - exp(-dt * (grabbed ? (slow ? 10 : 17) : 8))
         yaw = Geo.wrap(yaw + Geo.wrap(goalYaw - yaw) * k); pitch += (goalPitch - pitch) * k; dist += (goalDist - dist) * k; width += (goalWidth - width) * k
@@ -66,7 +80,7 @@ final class Panel {
     }
     var quads: [Quad] {
         let w = width / Float(slices), h = width * Float(ph) / Float(pw)
-        let q = Quad(yaw, pitch, dist, w / 2, h / 2, tilt); return slices == 1 ? [q] : (0..<slices).map { q.aside((Float($0) - Float(slices - 1) / 2) * gap) }
+        let q = Quad(yaw, pitch, dist, w / 2, h / 2, tilt, turn); return slices == 1 ? [q] : (0..<slices).map { q.aside((Float($0) - Float(slices - 1) / 2) * gap) }
     }
     /// The bar at the bottom: icons on a pill of glass. It can be carried like a window.
     var portable: Bool { slices > 1 }
@@ -75,7 +89,7 @@ final class Panel {
     /// Distance of an icon from the middle of the bar, metres to the right, on the glass a little behind the icons.
     func slotX(_ i: Float) -> Float { (dist + 0.07) / dist * (i - Float(slices - 1) / 2) * gap }
     /// The glass as one flat rectangle. For the bar: the pill behind the icons.
-    var outline: Quad { slices > 1 ? Quad(yaw, pitch, dist + 0.07, width * 0.5 + 0.11, width / Float(slices) * 0.78, tilt) : Quad(yaw, pitch, dist, width / 2, width * Float(ph) / Float(pw) / 2, tilt) }
+    var outline: Quad { slices > 1 ? Quad(yaw, pitch, dist + 0.07, width * 0.5 + 0.11, width / Float(slices) * 0.78, tilt) : Quad(yaw, pitch, dist, width / 2, width * Float(ph) / Float(pw) / 2, tilt, turn) }
     /// The pill beside the icons: a pinch here takes the bar at once.
     private func onRim(_ d: V3) -> Bool { let q = outline; guard let h = q.hit(d) else { return false }; let x = abs(h.x) * q.hw, y = h.y * q.hh; return x < q.hw + 0.05 && y < q.hh && y > -q.hh - 0.045 && (x > slotX(Float(slices - 1)) + 0.088 || abs(y) > 0.098) }
     /// How far beside the window the cursor is, 0 on it, in radians.

@@ -47,6 +47,11 @@ enum Geo {
                    z: V3(c * x * z - s * y, c * y * z + s * x, 1 - c * (x * x + y * y)))
         return m * r
     }
+    /// A place given as turn, height and distance, seen after the head has moved by m.
+    static func moved(_ yaw: Float, _ pitch: Float, _ dist: Float, _ m: V3) -> (Float, Float, Float) {
+        let c = dirOf(yaw, pitch) * dist - m, l = simd_length(c); if l < 0.01 { return (yaw, pitch, 0.35) }
+        return (rayYaw(c / l), rayPitch(c / l), max(l, 0.35))
+    }
     static func wrap(_ a: Float) -> Float { var x = a; while x > .pi { x -= 2 * .pi }; while x < -.pi { x += 2 * .pi }; return x }
 }
 
@@ -55,11 +60,12 @@ extension Comparable { func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(se
 /// One flat rectangle hanging in space, facing the viewer. Always a plane, never bent.
 struct Quad {
     var c: V3; let r: V3, n: V3, u: V3, hw: Float, hh: Float
-    init(_ yaw: Float, _ pitch: Float, _ dist: Float, _ hw: Float, _ hh: Float, _ tilt: Bool) {
+    init(_ yaw: Float, _ pitch: Float, _ dist: Float, _ hw: Float, _ hh: Float, _ tilt: Bool, _ turn: Float = 0) {
+        let a = yaw + turn          // turn: a window that kept its angle while you walked round it
         self.hw = hw; self.hh = hh
         c = Geo.dirOf(yaw, pitch) * dist
-        r = V3(cos(yaw), 0, -sin(yaw))
-        n = tilt ? V3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) : V3(sin(yaw), 0, cos(yaw))
+        r = V3(cos(a), 0, -sin(a))
+        n = tilt ? V3(sin(a) * cos(pitch), -sin(pitch), cos(a) * cos(pitch)) : V3(sin(a), 0, cos(a))
         u = simd_cross(n, r)
     }
     /// Moved sideways in its own plane, in metres.

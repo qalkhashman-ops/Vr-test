@@ -80,8 +80,17 @@ final class VRController: UIViewController {
     /// From the real room into the virtual one. Lying down, the whole pose of the head becomes the new front, so the room turns with you: on your back or on your side.
     private func placed(_ r: M3) -> M3 { if let b = bed { return b.t * r }; return Geo.ry(-yaw0) * r }
     /// 0 a room in 3D, 1 without depth, 2 the real room through the camera.
-    func see(_ mode: Int) { let c = Cfg.it, was = c.mode == 2; c.mode = mode; c.save(); if was != (mode == 2) { hands.latest = nil; hands.relens(); if mode == 2 { apps.say("This is your real room, seen by the camera. Distances look a little off, so move slowly.") } } }
-    func recenter() { if let r = raw { yaw0 = Geo.yawOf(r); bed = Cfg.it.lying ? r : nil; head = placed(r) }; apps.unsweep() }
+    func see(_ mode: Int) { let c = Cfg.it, was = c.mode == 2; c.mode = mode; c.save(); if was != (mode == 2) { hands.latest = nil; hands.relens(); if mode == 2 { apps.say(c.walk ? "Your real room. Look around once, then the windows stay where they are when you walk." : "Your real room, seen wide. The windows follow you when you walk.") } else { apps.gather() } } }
+    // ---------- walking in the real room ----------
+    private let tread = Steps(); private var trod: [(t: Double, at: V3)] = [], went = V3(0, 0, 0)
+    private func walk(_ now: Double) {
+        guard Cfg.it.mode == 2, bed == nil, let s = hands.shot else { tread.reset(); return }
+        let m = tread.step(s, headAt(s.taken), now, Float(lookAhead)); yaw0 += tread.drift; guard let d = m else { return }
+        went += d; trod.append((now, went)); if trod.count > 80 { trod.removeFirst(20) }; apps.walked(d)
+    }
+    /// How far the head has moved since then, in the virtual room.
+    func moved(_ since: Double) -> V3 { guard let a = trod.last(where: { $0.t <= since }), let b = trod.last else { return V3(0, 0, 0) }; return b.at - a.at }
+    func recenter() { tread.reset(); if let r = raw { yaw0 = Geo.yawOf(r); bed = Cfg.it.lying ? r : nil; head = placed(r) }; apps.unsweep() }
 
     // ---------- comfort: sounds, eyes, sleep, heat ----------
     let sfx = Sfx()
@@ -159,7 +168,7 @@ final class VRController: UIViewController {
     private func barAt(_ d: V3) -> Panel? { for p in panels.reversed() where p.visible && !p.dead && !p.closing && !p.headLocked { if p.onBar(d) { return p.pinned ? nil : p }; if p.hit(d) != nil { return nil } }; return nil }
     /// The window a fist points at: the one under it, else one that is close by.
     private func fistAt(_ d: V3) -> Panel? { let l = panels.reversed().filter { $0.movable }; return l.first { $0.hit(d) != nil || $0.portable && $0.beside(d) == 0 } ?? l.min { $0.beside(d) < $1.beside(d) }.flatMap { $0.beside(d) < 0.17 ? $0 : nil } }
-    private func take(_ t: Panel, _ p: Pointer, _ now: Double) { target = t; grab = .move; byFist = p.fisted; t.slow = p.fisted; path = []; tap = nil; t.goo.grabX = (t.hotX * 2 - 1).clamped(-1, 1); t.goo.grabY = (t.hotY * 2 - 1).clamped(-1, 1); t.goo.shake(0.005 * Cfg.it.much); sound(.grab, 1, t); tick(); offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir); if let r = reach(p, now) { pull.start(r, t.goalDist, (p.fisted ? Cfg.calmFist : Cfg.calmPinch)[Cfg.it.pull]) } }
+    private func take(_ t: Panel, _ p: Pointer, _ now: Double) { target = t; grab = .move; byFist = p.fisted; t.slow = p.fisted; path = []; tap = nil; t.settle(); t.goo.grabX = (t.hotX * 2 - 1).clamped(-1, 1); t.goo.grabY = (t.hotY * 2 - 1).clamped(-1, 1); t.goo.shake(0.005 * Cfg.it.much); sound(.grab, 1, t); tick(); offYaw = t.yaw - Geo.rayYaw(p.dir); offPitch = t.pitch - Geo.rayPitch(p.dir); if let r = reach(p, now) { pull.start(r, t.goalDist, (p.fisted ? Cfg.calmFist : Cfg.calmPinch)[Cfg.it.pull]) } }
     private var tap: V3?, pressDir = V3(0, 0, -1)
     /// The place in the room that was pressed last, and on what. New windows grow out of it.
     private var pressAt: V3?, pressTime = -9.0; private weak var pressOn: Panel?
@@ -194,7 +203,7 @@ final class VRController: UIViewController {
             if p.menu && (p.track.facing < 0.3 || p.pinch || !apps.wheelOpen) { p.menu = false }
             let a = p.track.pinch.limit, g: Float = p.down ? 1 : (1 - (p.ratio - a) / (a * 1.6)).clamped(0, 0.85); p.grip += (g - p.grip) * (1 - exp(-dt * 22))
         }
-        carry(dt, now); palmMenu(dt, now); scroll(dt, now); news(dt); drowsy(dt, now); pad(dt); breeze(dt)
+        walk(now); carry(dt, now); palmMenu(dt, now); scroll(dt, now); news(dt); drowsy(dt, now); pad(dt); breeze(dt)
         // While the keyboard is open the head does the typing and hands leave the keys alone.
         let typing = apps.typing; gaze.dir = headSoon.rot(V3(0, 0, -1)); var look: Hit?
         let fingers = pointers.prefix(2).contains { $0.active && $0.poking && apps.isKeys(panelAt($0.dir)?.p) }
@@ -311,11 +320,11 @@ final class VRController: UIViewController {
     }
 
     /// Tells about the new moves once, a while after the start.
-    private var newsAt: Float = 0; private let fresh = ["New: finger press. Aim at a button, then reach out to it", "New: two fingers turn all windows from where they are, as often as you like"]
+    private var newsAt: Float = 0; private lazy var fresh: [String] = (Cfg.it.news < 29 ? ["New: finger press. Aim at a button, then reach out to it", "New: two fingers turn all windows from where they are, as often as you like"] : []) + ["New: My real room, under Rooms. Windows stay in place while you walk around"]
     private func news(_ dt: Float) {
-        if Cfg.it.news >= 29 || Demo.on { return }; let was = newsAt; newsAt += dt
+        if Cfg.it.news >= 31 || Demo.on { return }; let was = newsAt; newsAt += dt
         for i in fresh.indices { let at = 7 + Float(i) * 4.2; if was < at && newsAt >= at { apps.say(fresh[i]) } }
-        if newsAt > 16 { Cfg.it.news = 29; Cfg.it.save() }
+        if newsAt > 7 + Float(fresh.count) * 4.2 { Cfg.it.news = 31; Cfg.it.save() }
     }
 
     // ---------- two fingers up: carry every window ----------

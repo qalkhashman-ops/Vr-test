@@ -84,7 +84,7 @@ final class Apps {
         focus(p); return p
     }
     func remember() {
-        let l = vr.panels.filter { $0.web != nil && !$0.closing }.map { p -> [String: Any] in ["id": p.id, "url": p.web!.url, "desktop": p.web!.desktop, "yaw": Geo.wrap(p.goalYaw - (carried(p) ? swept : 0)), "pitch": p.goalPitch - (carried(p) ? rise : 0), "width": p.goalWidth, "dist": carried(p) ? p.goalDist / stretch : p.goalDist, "open": p.visible] }
+        let l = vr.panels.filter { $0.web != nil && !$0.closing }.map { p -> [String: Any] in let h = p.spot; return ["id": p.id, "url": p.web!.url, "desktop": p.web!.desktop, "yaw": Geo.wrap(h.0 - (carried(p) ? swept : 0)), "pitch": h.1 - (carried(p) ? rise : 0), "width": p.goalWidth, "dist": carried(p) ? h.2 / stretch : h.2, "open": p.visible] }
         UserDefaults.standard.set(l, forKey: "windows")
     }
     private func restore() {
@@ -101,7 +101,7 @@ final class Apps {
         _ = window("rooms", "Rooms", 1100, 850, 1.4) { [unowned self] p in
             var i = Cfg.order.enumerated().map { k, n in Item(rect: R(20 + 152 * CGFloat(k % 7), 78 + 186 * CGFloat(k / 7), 146, 176), text: Cfg.rooms[n], icon: Cfg.icons[n], size: 20, bg: cfg.env == n && cfg.mode != 2 ? Ink.pick : nil, corner: 24, tap: { [unowned self, unowned p] in cfg.env = n; if cfg.mode == 2 { vr.see(0) }; cfg.save(); p.refresh() }) }
             i += slider(R(30, 460, 1040, 90), "Room lights", 0, 1, cfg.dim, "\(Int(cfg.dim * 100))%") { [unowned self] in cfg.dim = $0 }
-            i += choose(30, 662, 1040, "Room or camera", ["3D room", "My real room (wide)", "My real room (main lens)"], cfg.mode != 2 ? 0 : cfg.seeWide ? 1 : 2, p) { [unowned self] in let w = cfg.seeWide; cfg.seeWide = $0 != 2; if $0 > 0 && cfg.mode == 2 && w != cfg.seeWide { vr.hands.relens() }; vr.see($0 == 0 ? 0 : 2) }
+            i += choose(30, 662, 1040, "Room or camera", ["3D room", "My room: walk around", "My room: wide view"], cfg.mode != 2 ? 0 : cfg.walk ? 1 : 2, p) { [unowned self] in let w = cfg.walk; if $0 > 0 { cfg.walk = $0 == 1 }; if $0 > 0 && cfg.mode == 2 && w != cfg.walk { gather(); vr.hands.relens() }; vr.see($0 == 0 ? 0 : 2) }
             i += choose(30, 556, 1040, "Room sounds (rain, waves, wind, thunder)", ["Off", "On"], cfg.sounds ? 1 : 0, p) { [unowned self] in cfg.sounds = $0 == 1 }
             i.append(Item(rect: R(110, 764, 880, 60), text: "Storm bed has lightning. Rainforest and Beach flash softly at night.", size: 22, color: Ink.dim)); return i }
     }
@@ -166,7 +166,14 @@ final class Apps {
     /// The window that leads when all are carried together.
     var front: Panel? { focused.flatMap { $0.visible && !$0.closing && carried($0) ? $0 : nil } ?? vr.panels.last { $0.chrome && $0.visible && !$0.closing && carried($0) } ?? dock }
     func shiftAll(_ y: Float, _ p: Float, snap: Bool = false) { let to = (rise + p).clamped(-0.4, 0.7), up = to - rise; rise = to; swept = Geo.wrap(swept + y); for q in vr.panels where carried(q) { q.shift(y, up, snap: snap) } }
-    func unsweep() { if swept != 0 || rise != 0 { shiftAll(-swept, -rise, snap: true) }; swept = 0; rise = 0; if stretch != 1 { for q in vr.panels where carried(q) { q.goalDist /= stretch }; stretch = 1 }; if abs(Geo.wrap(dock.goalYaw)) > 1.2 { homeDock(true) } }
+    /// The head has moved in the real room. Everything stays where it is. Only the bar comes along when it gets too far away.
+    func walked(_ m: V3) {
+        for q in vr.panels where !q.headLocked && q !== wheel { q.walk(m) }
+        if dock.goalDist > 3.4 && !vr.panels.contains(where: { $0.portable && $0.held.x > 0.3 }) { dock.place(Geo.yawOf(vr.head), dockLow, dockFar, snap: false); dock.settle(); vr.sound(.tick, 0.5, dock) }
+    }
+    /// Brings everything along to where you are.
+    func gather() { for q in vr.panels { q.unwalk() } }
+    func unsweep() { gather(); dock.place(cfg.dockYaw + swept, cfg.dockPitch + rise, cfg.dockDist * stretch); if swept != 0 || rise != 0 { shiftAll(-swept, -rise, snap: true) }; swept = 0; rise = 0; if stretch != 1 { for q in vr.panels where carried(q) { q.goalDist /= stretch }; stretch = 1 }; if abs(Geo.wrap(dock.goalYaw)) > 1.2 { homeDock(true) } }
 
     // ---------- keyboard ----------
     private let looker = LookTyper(); private var rects: [CGRect] = [], acts: [() -> Void] = [], shift = false, keyAt = 0.0

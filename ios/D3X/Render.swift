@@ -30,7 +30,7 @@ final class Render {
     let ctx: EAGLContext; private let layer: CAEAGLLayer
     private var fb: GLuint = 0, rb: GLuint = 0, w = 1, h = 1
     private let SW = Demo.on ? 720 : 1600, SH = Demo.on ? 590 : 1312; private var envN = Demo.on ? 140 : 1000      // the simulator has no graphics chip
-    private var see: Prog?, sightHead: M3?; private var env: Prog?, painted = PaintedRooms(), storm = Storm(), distant = Storm(14, 26); private let panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
+    private var see: Prog?, sightHead: M3?, sightAt = 0.0; private var env: Prog?, painted = PaintedRooms(), storm = Storm(), distant = Storm(14, 26); private let panel: Prog, dot: Prog, lens: Prog, copy: Prog, hand: Prog
     private var envTex: [GLuint] = [0, 0], envFbo: [GLuint] = [0, 0], eyeTex: [GLuint] = [0, 0], eyeFbo: [GLuint] = [0, 0], camTex: GLuint = 0
     private var view: [[Float]] = [[0, 0, 1, 1], [0, 0, 1, 1]]
     private var shown = -1, wanted = -1, fadeFrom = 0.0, day: Float = -1; private let start = CACurrentMediaTime()
@@ -96,7 +96,7 @@ final class Render {
         let cfg = Cfg.it, head = vr.headSoon, list = vr.panels
         for p in list where !p.dead { p.upload(now) }
         if cfg.mode != 2 { sightHead = nil }
-        if cfg.mode == 2, let shot = vr.hands.latest { let px = shot.px; vr.hands.latest = nil; sightHead = vr.headAt(shot.taken)
+        if cfg.mode == 2, let shot = vr.hands.latest { let px = shot.px; vr.hands.latest = nil; sightHead = vr.headAt(shot.taken); sightAt = shot.taken
             CVPixelBufferLockBaseAddress(px, .readOnly); glBindTexture(GLenum(GL_TEXTURE_2D), camTex); glPixelStorei(GLenum(GL_UNPACK_ROW_LENGTH), GLint(CVPixelBufferGetBytesPerRow(px) / 4))
             glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA, GLsizei(CVPixelBufferGetWidth(px)), GLsizei(CVPixelBufferGetHeight(px)), 0, GLenum(GL_BGRA), GLenum(GL_UNSIGNED_BYTE), CVPixelBufferGetBaseAddress(px)); glPixelStorei(GLenum(GL_UNPACK_ROW_LENGTH), 0); CVPixelBufferUnlockBaseAddress(px, .readOnly) }
         glActiveTexture(GLenum(GL_TEXTURE0))
@@ -124,7 +124,7 @@ final class Render {
             glClearColor(0, 0, 0, 1); glClear(GLbitfield(GL_COLOR_BUFFER_BIT)); let light = day * day * (3 - 2 * day)
             if PaintedRooms.painted(shown) { painted.draw(shown, cfg.mode == 1 ? 0 : eye, head, e, vw, time, cfg.dim, light, fade, sky?.bolt ?? [0, 0, 0, 0]) }
             else if shown == 99 {
-                if let h = sightHead { if see == nil { see = Prog(GLSL.FULL_VS, GLSL.SEE_FS) }; let s = see!, turn = h.t * head; s.use(); glUniformMatrix3fv(s.u("uTurn"), 1, GLboolean(GL_TRUE), turn.list); s.f4("uView", vw); s.f3("uEye", V3(half, 0, 0)); s.f3("uCam", vr.hands.eyeToCamera); s.f2("uTan", vr.hands.tanX, vr.hands.tanY); s.f("uFade", fade)
+                if let h = sightHead { if see == nil { see = Prog(GLSL.FULL_VS, GLSL.SEE_FS) }; let s = see!, turn = h.t * head; s.use(); glUniformMatrix3fv(s.u("uTurn"), 1, GLboolean(GL_TRUE), turn.list); s.f4("uView", vw); s.f3("uEye", V3(half, 0, 0) + head.t.rot(vr.moved(sightAt)) * 0.5); s.f3("uCam", vr.hands.eyeToCamera); s.f2("uTan", vr.hands.tanX, vr.hands.tanY); s.f("uFade", fade)
                     glBindTexture(GLenum(GL_TEXTURE_2D), camTex); glDrawArrays(GLenum(GL_TRIANGLES), 0, 3) }
             } else if shown >= 0 {
                 let env = oldRooms(); env.use(); glUniformMatrix3fv(env.u("uRot"), 1, GLboolean(GL_TRUE), head.list); env.f3("uEye", e); env.f4("uView", vw); env.f("uDim", cfg.dim); env.f3("uTint", V3(0.3, 0.3, 0.35)); env.f("uScreen", 0.12); env.f("uTime", time); env.f("uDay", light); env.f2("uCamTan", vr.hands.tanX, vr.hands.tanY)

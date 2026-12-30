@@ -186,3 +186,37 @@ final class Storm {
         bolt = [d < 2 ? max(a, b) * (0.55 + 0.45 * shape) : 0, yaw, shape, d < 0.10 || (d >= 0.22 && d <= 0.36) ? 1 : d < 0.22 ? 0.25 : 0]; return hit
     }
 }
+
+/// One look of the room tracker. ok: it is sure. turn: which way the head looked, in the tracker's own room. at: where it was, in metres. taken: when, in seconds.
+struct Shot { let ok: Bool, turn: M3, at: V3, taken: Double }
+
+/// Turns what the room tracker measures into steps of the head in the virtual room. The phone's own motion sensor stays in charge of turning, because it is quicker. It only drifts sideways, and that is put right here.
+final class Steps {
+    private var last: Shot?, align: Float = 0, has = false, from = V3(0, 0, 0), v = V3(0, 0, 0), p = V3(0, 0, 0), out: V3?
+    private let filters = [OneEuro(1, 20), OneEuro(1, 20), OneEuro(1, 20)]
+    /// Radians to add to where the front is, because the motion sensor has drifted.
+    private(set) var drift: Float = 0
+    func reset() { has = false; last = nil; out = nil; drift = 0; v = V3(0, 0, 0) }
+    /// mine: where the motion sensor says the head looked when the picture was taken. Returns how far the head has moved since the last call, or nil when that is not known.
+    func step(_ now: Shot?, _ mine: M3, _ t: Double, _ ahead: Float) -> V3? {
+        drift = 0
+        // Lost for a moment, for example by a quick turn or a hand over the lens: nothing moves. When it knows again where it is, the windows go back to where they belong.
+        guard let s = now, s.ok else { v = V3(0, 0, 0); if let l = last, t - l.taken > 12 { reset() }; return nil }
+        if last?.taken != s.taken {
+            let e = mine * s.turn.t, was = last; last = s
+            if e.y.y < 0.94 { reset(); return nil }          // the two do not agree on which way is up: better not to move anything than to move it wrongly
+            let yaw = Geo.yawOf(e)
+            if !has { has = true; align = yaw; from = s.at; p = V3(0, 0, 0); v = V3(0, 0, 0); out = nil; filters.forEach { $0.reset() } }
+            else {
+                let off = Geo.wrap(yaw - align); if abs(off) > 0.35 { reset(); return nil }
+                let real = Float(s.taken - (was?.taken ?? s.taken)), gap = real.clamped(0.01, 0.2); drift = off * (1 - exp(-gap * 0.8))
+                let d = Geo.ry(align).rot(s.at - from); from = s.at
+                if simd_length(d) > 0.4 + 1.6 * real.clamped(0, 4) { v = V3(0, 0, 0) }              // it found itself again somewhere else: that was no step
+                else { p += d; if real > 0.3 { v = V3(0, 0, 0) } else { v += (d / gap - v) * (1 - exp(-gap * 9)) } }
+            }
+        }
+        let go = ((simd_length(v) - 0.04) / 0.16).clamped(0, 1), late = (Float(t - s.taken) + ahead).clamped(0, 0.13) * go, a = p + v * late
+        let q = V3(filters[0].step(a.x, t), filters[1].step(a.y, t), filters[2].step(a.z, t)), was = out; out = q
+        return was.map { q - $0 }
+    }
+}
