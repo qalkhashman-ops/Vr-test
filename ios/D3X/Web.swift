@@ -48,6 +48,9 @@ final class Web: NSObject, WKNavigationDelegate, WKUIDelegate {
         decisionHandler(["http", "https", "about", "blob", "data"].contains(s) ? .allow : .cancel, p)        // stay in VR: ignore links that open other apps
     }
     func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? { if a.targetFrame == nil { w.load(a.request) }; return nil }
+    /// iOS ended the process behind this page, usually to win back memory. Load it again, but not over and over.
+    private var ended: [Double] = []
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { let now = CACurrentMediaTime(); ended = ended.filter { now - $0 < 60 } + [now]; if ended.count > 3 { note?("This page keeps closing. The phone may be out of memory."); return }; note?("The page was closed by the phone and is loading again"); w.reload() }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) { changed?() }
     func webView(_ w: WKWebView, didCommit n: WKNavigation!) { film = nil; under = false; dark = 0; changed?() }
 

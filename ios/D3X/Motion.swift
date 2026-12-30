@@ -108,24 +108,30 @@ final class Poke {
     }
 }
 
-/// Scrolling with an upright or hanging pointer finger. Starts softly, keeps an even pace, stops quickly.
+/// Scrolling with an upright or hanging pointer finger. Starts softly, keeps an even pace, and carries on through moments in which the camera loses the finger.
 final class Glider {
-    private var pace: Float = 0, held: Float = 0, way = 0
-    var going: Bool { held > 0.24 }
-    func stop() { held = 0; pace = 0; way = 0 }
+    private var pace: Float = 0, held: Float = 0, lost: Float = 0
+    /// 1 up, -1 down, 0 not scrolling.
+    private(set) var way = 0
+    var going: Bool { held > 0.16 }
+    func stop() { held = 0; pace = 0; way = 0; lost = 0 }
     func step(_ dt: Float, _ finger: Int, _ speed: Float) -> Float {
-        held = finger != 0 && finger == way ? held + dt : 0; way = finger; let go: Float = going ? Float(finger) * speed : 0
-        pace += (go - pace) * (1 - exp(-dt * (go == 0 ? 14 : 5))); if go == 0 && abs(pace) < speed * 0.04 { pace = 0 }; return pace * dt
+        if finger != 0 && finger == way { held += dt; lost = 0 } else if finger != 0 && way != 0 && !going { way = finger; held = 0; lost = 0 }
+        else if way != 0 { lost += dt; if lost > (finger != 0 ? 0.12 : going ? 0.32 : 0.15) { way = finger; held = 0; lost = 0 } } else { way = finger; held = 0; lost = 0 }
+        let go: Float = going ? Float(way) * speed : 0
+        pace += (go - pace) * (1 - exp(-dt * (go == 0 ? 12 : 6))); if go == 0 && abs(pace) < speed * 0.04 { pace = 0 }; return pace * dt
     }
 }
 
 /// Moving a held window nearer or further: reach out to push it away, pull your hand back to bring it closer. Gentle on purpose: the measured distance is never quite steady.
 final class Pull {
-    private var r0: Float = 1, d0: Float = 1, r: Float = 1, out: Float = 0
-    func start(_ hand: Float, _ dist: Float) { r0 = max(hand, 0.12); r = r0; d0 = dist; out = 0 }
+    private var r0: Float = 1, d0: Float = 1, r: Float = 1, out: Float = 0, calm: Float = 1
+    /// calm: 1 as before, smaller needs a longer reach and moves more slowly, 0 keeps the distance. A fist looks smaller or larger to the camera with every little turn, so it gets a small number.
+    func start(_ hand: Float, _ dist: Float, _ calm: Float = 1) { r0 = max(hand, 0.12); r = r0; d0 = dist; out = 0; self.calm = calm }
     func step(_ hand: Float, _ dt: Float) -> Float {
-        r += (max(hand, 0.12) - r) * (1 - exp(-dt * 5)); let l = log(r / r0), x = max(abs(l) - 0.12, 0), g = 1.1 * x + 1.6 * x * x, most = 0.55 * dt
-        out += (((l < 0 ? -g : g) - out) * (1 - exp(-dt * 8))).clamped(-most, most); return d0 * exp(out)
+        if calm <= 0 { return d0 }
+        r += (max(hand, 0.12) - r) * (1 - exp(-dt * 5 * calm)); let l = log(r / r0), x = max(abs(l) - 0.12 * (2 - calm), 0), k = 0.4 + 0.6 * calm, g = (1.1 * x + 1.6 * x * x) * k, most = 0.55 * dt * calm * k
+        out += (((l < 0 ? -g : g) - out) * (1 - exp(-dt * 8 * calm))).clamped(-most, most); return d0 * exp(out)
     }
 }
 

@@ -194,12 +194,12 @@ final class HandTrack {
     /// All four fingers folded in.
     private(set) var fist = false
     let push = Push()
-    private var foldedAt = -9.0, was4: [Float] = [1.4, 1.4, 1.4, 1.4], fistFor: Float = 0, openFor: Float = 0, rise: Float = 0, across: Float = 0
+    private var pointedAt = -9.0, bentFor: Float = 0, lead: Float = 0, plainLead: Float = 0, foldedAt = -9.0, was4: [Float] = [1.4, 1.4, 1.4, 1.4], fistFor: Float = 0, openFor: Float = 0, rise: Float = 0, across: Float = 0
     var palmShown: Bool { sure && facing > 0.74 && straight > 1.45 && up > 0.55 && !pinch.on && pinch.gap > 0.35 && palm.speed < 0.22 }
 
     func lost(_ forget: Bool) {
         palm.reset(); for i in 0..<21 { parts[i].reset() }
-        near.reset(); hasOffs = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; finger = 0; fist = false; fistFor = 0; openFor = 0; foldedAt = -9; rise = 0; across = 0; push.reset(); far = []; reach = [1.4, 1.4, 1.4, 1.4]
+        near.reset(); hasOffs = false; t = -1; odd = 0; facing = 0; straight = 0; tag = 0; twoUp = false; pointing = false; finger = 0; fist = false; fistFor = 0; openFor = 0; foldedAt = -9; pointedAt = -9; bentFor = 0; lead = 0; plainLead = 0; rise = 0; across = 0; push.reset(); far = []; reach = [1.4, 1.4, 1.4, 1.4]
         if forget { proof = 0 }
         pinch.lost(forget)
     }
@@ -250,7 +250,7 @@ final class HandTrack {
         // On the way to a fist the thumb passes the pointer finger. All fingers fold quickly then, which never happens in a pinch: only the pointer finger moves.
         let d0 = (far4[0] - was4[0]) / dt, d1 = (far4[1] - was4[1]) / dt, d2 = (far4[2] - was4[2]) / dt; was4 = far4
         if far4[1] < 1.27 && far4[2] < 1.30 || d0 < -2.5 && d1 < -3.2 && d2 < -3.2 && far4[1] < 1.60 && dt < 0.15 { foldedAt = now }
-        if tips { let raw = far(4, 8) / palmSeen; if !pinch.on && now - foldedAt < 0.16 { pinch.pause(raw, now) } else { pinch.step(raw, now, ease, whole) } }
+        if tips { let raw = far(4, 8) / palmSeen; if !pinch.on && (pointing || now - foldedAt < 0.16) { pinch.pause(raw, now) } else { pinch.step(raw, now, ease, whole) } }
         let n = Geo.norm(simd_cross(m[5] - m[0], m[17] - m[0]))
         var bend: Float = 0; for f in [8, 12, 16, 20] { bend += simd_dot(m[f] - m[f - 3], n) / 4 }
         let bent = (bend / 0.03).clamped(-1, 1), k = max((abs(bent) - 0.25) / 0.75, 0)
@@ -266,12 +266,18 @@ final class HandTrack {
         straight += (open - straight) * (1 - exp(-dt * 10))
         let out = min(reach[0], reach[1]), folded = max(reach[2], reach[3])
         twoUp = twoUp ? out > 1.32 && folded < 1.42 : out > 1.5 && folded < 1.22 && !pinch.on && pinch.gap > 0.4
-        let rest = max(reach[1], folded)
-        pointing = !pinch.on && (pointing ? reach[0] > 1.32 && rest < 1.52 : reach[0] > 1.46 && rest < 1.36)
-        if !pointing { finger = 0 } else if finger == 1 && rise > 0.72 && across > 0.68 || finger == -1 && rise < -0.62 && across > 0.50 { } else { finger = rise > 0.86 && across > 0.87 ? 1 : rise < -0.80 && across > 0.70 ? -1 : 0 }
-        let most = max(reach[0], rest), second = reach.sorted()[2]
-        if !fist { openFor = 0; fistFor = most < 1.27 && !twoUp ? fistFor + dt : 0; if fistFor > 0.09 { fist = true; pinch.lost(true) } }
-        else { fistFor = 0; openFor = second > 1.42 ? openFor + dt : 0; if openFor > 0.06 { fist = false } }
+        // Pointing: the pointer finger reaches clearly further out than the middle and ring finger. In normal use it is always the other way round.
+        // How far the folded fingers are really folded is a guess, because the back of the hand hides them. How far one leads the others is not.
+        func plain(_ i: Int) -> Float { let f = 8 + i * 4; return far(f, 0) / max(far(f - 3, 0), 1e-3) }
+        let others = max(reach[1], reach[2]), e = 1 - exp(-dt * 16); lead += (far4[0] - max(far4[1], far4[2]) - lead) * e; plainLead += (plain(0) - max(plain(1), plain(2)) - plainLead) * e
+        let out1 = !pinch.on && (lead > 0.17 && reach[0] > 1.28 && others < 1.56 || plainLead > 0.42 && lead > 0.06 && reach[0] > 1.20)
+        if !pointing { bentFor = 0; if out1 { pointing = true } } else { bentFor = pinch.on || lead < 0.06 && plainLead < 0.25 || reach[0] < 1.12 ? bentFor + dt : 0; if bentFor > 0.12 { pointing = false } }
+        if pointing { pointedAt = now }
+        if !pointing { finger = 0 } else if finger == 1 && rise > 0.58 && across > 0.56 || finger == -1 && rise < -0.48 && across > 0.42 { } else { finger = rise > 0.80 && across > 0.80 ? 1 : rise < -0.70 && across > 0.60 ? -1 : 0 }
+        // A fist: nothing sticks out, for a moment, and the hand was not just pointing. Letting go needs open fingers.
+        let shutTight = max(reach[0], others) < 1.24 && reach[3] < 1.36 && lead < 0.12 && plainLead < 0.30 && now - pointedAt > 0.5, second = reach.sorted()[2]
+        if !fist { openFor = 0; fistFor = shutTight && !twoUp ? fistFor + dt : 0; if fistFor > 0.12 { fist = true; pinch.lost(true) } }
+        else { fistFor = 0; openFor = second > 1.42 || lead > 0.34 ? openFor + dt : 0; if openFor > 0.07 { fist = false } }
         let s = m[9] - m[0]; up += (s.y / max(simd_length(s), 0.02) - up) * (1 - exp(-dt * 10))
     }
     func pose(_ now: Double) -> [V3]? { if t < 0 { return nil }; let c = palm.at(now); return parts.indices.map { c + parts[$0].at(now) } }

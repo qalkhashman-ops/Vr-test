@@ -37,6 +37,11 @@ struct MenuView: View {
                     Toggle("Grab windows with a fist", isOn: $cfg.fist); Toggle("Touch buttons with one finger", isOn: $cfg.poke); Toggle("Scroll with a finger up or down", isOn: $cfg.fingerScroll)
                     slide("Scroll speed", $cfg.pace, 0.4...2.5, String(format: "%.1fx", cfg.pace)); slide("Look at a key for", $cfg.lookWait, 0.4...3, String(format: "%.1f s", cfg.lookWait))
                 }
+                box("Comfort") {
+                    slide("Interface sounds", $cfg.fx, 0...1, cfg.fx < 0.01 ? "Off" : "\(Int(cfg.fx * 100))%"); slide("Warm light", $cfg.warm, 0...1, "\(Int(cfg.warm * 100))%"); slide("Brightness", $cfg.bright, 0.25...1, "\(Int(cfg.bright * 100))%")
+                    Toggle("Lying down", isOn: $cfg.lying); Text("The room turns with your head, on your back or on your side. Press Recentre once you lie comfortably.").font(.subheadline).foregroundColor(.secondary)
+                    Text("Push and pull a window you hold"); pick(Cfg.pulls, $cfg.pull)
+                }
                 box("Headset fit") {
                     slide("Eye distance", $cfg.ipd, 50...74, String(format: "%.1f mm", cfg.ipd)); slide("View size", $cfg.lens, 30...60, String(format: "%.0f", cfg.lens)); slide("Lens curve", $cfg.curve, 0...1.6, String(format: "%.2f", cfg.curve)); slide("Picture height", $cfg.lift, -10...10, String(format: "%.1f mm", cfg.lift))
                     pill("Back to standard") { cfg.standardLens() }

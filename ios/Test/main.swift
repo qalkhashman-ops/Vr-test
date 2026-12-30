@@ -25,7 +25,7 @@ let look = LookTyper(); let keysAt = [CGRect(x: 0, y: 0, width: 90, height: 90),
 print("typed after \(typed) ms"); if typed.count != 1 || abs(typed[0] - 1000) > 40 { exit(1) }
 // a poke presses once, where the finger was before it
 let jab = Poke(); var jabs = 0; for i in 0..<120 { let push: Float = i > 60 && i < 80 ? 1 : 0; if jab.step(0.016, "a", 0, 0, 0, 0, push, V3(0, Float(i) * 0.001, -1)) { jabs += 1 } }; print("poke pressed \(jabs) time, at \(jab.at?.y ?? -1)"); if jabs != 1 || abs((jab.at?.y ?? -1) - 0.047) > 0.003 { exit(1) }
-let wheel = Glider(); var rolled: Float = 0; for _ in 0..<120 { rolled += wheel.step(0.016, 1, 340) }; let going = rolled; for _ in 0..<60 { rolled += wheel.step(0.016, 0, 340) }; print("scrolled \(going), then \(rolled - going) more"); if going < 400 || going > 620 || rolled - going > 40 { exit(1) }
+let wheel = Glider(); var rolled: Float = 0; for _ in 0..<120 { rolled += wheel.step(0.016, 1, 340) }; let going = rolled; for _ in 0..<60 { rolled += wheel.step(0.016, 0, 340) }; print("scrolled \(going), then \(rolled - going) more"); if going < 400 || going > 620 || rolled - going > 190 { exit(1) }
 // pressing with a finger, and pushing windows away
 let poke = Poke(); var hits = 0; for _ in 0..<20 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let early = hits; for _ in 0..<200 { if poke.step(0.016, "a", 0, 0, 0, 0.48) { hits += 1 } }; let once = hits; for i in 0..<400 { if poke.step(0.016, "k\(i / 12)", 0, 0, 0, 0.48) { hits += 1 } }
 let pull = Pull(); pull.start(0.45, 1.9); var far: Float = 0, back: Float = 0; for _ in 0..<80 { far = pull.step(0.60, 0.016) }; for _ in 0..<120 { back = pull.step(0.28, 0.016) }

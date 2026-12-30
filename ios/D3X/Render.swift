@@ -137,12 +137,17 @@ final class Render {
                 // a ring as wide as the fingers are apart, with a dot in the middle. It closes as they close.
                 func put(_ kind: Float, _ alpha: Float, _ fill: Float, _ z: Float) { dot.f("uRing", kind); dot.f("uAlpha", alpha); dot.f("uGrip", 1); dot.f("uFill", fill); dot.f3("uC", at); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
                 put(1, 0.92 * see, 0, ring); put(0, see, 0, size); if p.dwell > 0.01 { put(0, see, p.dwell, d * 0.0155) }
+                if p.way != 0 {                    // two arrows: it is scrolling
+                    let z = d * 0.017, w = Float(p.way), y = d * (0.036 + 0.006 * abs(Float(now.truncatingRemainder(dividingBy: 0.7)) / 0.35 - 1)) * w
+                    for n in 0..<2 { dot.f("uWay", w); dot.f("uAlpha", n == 0 ? 0.95 : 0.5); dot.f3("uC", at + up * (y + Float(n) * w * d * 0.013)); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
+                    dot.f("uWay", 0); dot.f3("uC", at)
+                }
                 let rip = Float((now - p.clickAt) / 0.28)
                 if rip >= 0 && rip <= 1 { let z = d * (0.012 + 0.030 * rip); dot.f("uRing", 1); dot.f("uAlpha", (1 - rip) * 0.8); dot.f3("uR", r * z); dot.f3("uU", up * z); quad() }
             }
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fb); glDisable(GLenum(GL_BLEND)); glClearColor(0, 0, 0, 1); glViewport(0, 0, GLsizei(w), GLsizei(h)); glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
-        lens.use(); lens.f2("uK", k1, k2); glEnable(GLenum(GL_SCISSOR_TEST))
+        lens.use(); lens.f2("uK", k1, k2); lens.f3("uTone", vr.tone); glEnable(GLenum(GL_SCISSOR_TEST))
         for eye in 0..<2 {
             glScissor(GLint(eye == 0 ? 0 : w / 2), 0, GLsizei(w / 2), GLsizei(h))
             lens.f2("uMid", Float(w) / 2 + (eye == 0 ? -1 : 1) * cfg.ipd / 2 * mm, Float(h) / 2 + cfg.lift * mm); lens.f4("uView", view[eye]); lens.f2("uScale", 1 / (mm * cfg.lens), 1 / (mm * cfg.lens))

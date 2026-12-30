@@ -62,8 +62,9 @@ precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; void main
 """#
 static let DOT_FS = #"""
 #version 300 es
-precision highp float; in vec2 vP,vUv; out vec4 o; uniform float uRing,uAlpha,uFill,uGrip;
+precision highp float; in vec2 vP,vUv; out vec4 o; uniform float uRing,uAlpha,uFill,uGrip,uWay;
 void main(){ float r=length(vP),f=fwidth(r)*1.5+1e-4,disc=1.-smoothstep(1.-f,1.,r);
+ if(uWay!=0.){ vec2 q=vec2(abs(vP.x),vP.y*uWay); float d=abs(q.x*.75+q.y-.25)-.17,g=fwidth(d)*1.5+1e-4; o=vec4(vec3(1.),(1.-smoothstep(-g,g,d))*(1.-smoothstep(.80,.86,q.x))*uAlpha); return; }
  if(uRing>.5){ o=vec4(vec3(1.),disc*smoothstep(.86-f,.86,r)*uAlpha); return; }
  float edge=smoothstep(.80-f,.80,r); float a=atan(vP.x,vP.y)/6.2832; a=a<0.?a+1.:a; float pie=step(a,uFill)*edge*step(.001,uFill);
  vec3 c=mix(vec3(.60+.32*uGrip)+.10*vP.y,vec3(.07),edge); c=mix(c,vec3(1.),pie); o=vec4(c,disc*mix(.62+.3*uGrip,.88,edge)*uAlpha); }
@@ -74,8 +75,8 @@ out vec2 vP; void main(){ vec2 p=vec2(float(gl_VertexID&1)*4.-1.,float(gl_Vertex
 """#
 static let LENS_FS = #"""
 #version 300 es
-precision highp float; out vec4 o; uniform sampler2D uTex; uniform vec2 uMid,uScale,uK; uniform vec4 uView;
+precision highp float; out vec4 o; uniform sampler2D uTex; uniform vec2 uMid,uScale,uK; uniform vec4 uView; uniform vec3 uTone;
 void main(){ vec2 p=(gl_FragCoord.xy-uMid)*uScale; float r=dot(p,p); vec2 q=(p*(1.+uK.x*r+uK.y*r*r)-uView.xy)/uView.zw; vec2 f=fwidth(q)*1.5,e=smoothstep(vec2(0.),f,1.-abs(q)); float m=e.x*e.y;
- o=vec4(m>0.?texture(uTex,q*.5+.5).rgb*m:vec3(0.),1.); }
+ o=vec4(m>0.?texture(uTex,q*.5+.5).rgb*m*uTone:vec3(0.),1.); }
 """#
 }

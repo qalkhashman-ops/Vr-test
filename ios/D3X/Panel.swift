@@ -27,6 +27,7 @@ final class Panel {
     let bar: CGFloat = 60, btn: CGFloat = 72, grip: CGFloat = 96
     var items: [Item] = [], build: ((Panel) -> [Item])?
     var typing: ((String) -> Void)?, web: Web?, onClose: (() -> Void)?
+    var slow = false                                // held by a fist: follows more softly
     var ready = false                               // glows a little when the cursor could take hold of the window here
     private var dirty = true, wait = 0.0
     var redrawEvery = 0.0
@@ -48,7 +49,7 @@ final class Panel {
         hover.step(hovered ? 1 : 0, dt, 160, 24); held.step(grabbed ? 1 : ready ? 0.5 : 0, dt, 160, 24)
         for i in lift.indices { lift[i].step(!hovered || slice < 0 || slices == 1 ? 0 : i == slice ? 1 : abs(i - slice) == 1 ? 0.3 : 0, dt, 320, 22) }
         if headLocked { return }
-        let k = 1 - exp(-dt * (grabbed ? 17 : 8))
+        let k = 1 - exp(-dt * (grabbed ? (slow ? 10 : 17) : 8))
         yaw = Geo.wrap(yaw + Geo.wrap(goalYaw - yaw) * k); pitch += (goalPitch - pitch) * k; dist += (goalDist - dist) * k; width += (goalWidth - width) * k
     }
     var quads: [Quad] {

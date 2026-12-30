@@ -8,7 +8,7 @@ targets:
     platform: iOS
     sources: [ { path: D3X } ]
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.qalkhashman.d3x, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
-    dependencies: [ { sdk: OpenGLES.framework }, { sdk: AVFoundation.framework }, { sdk: CoreMotion.framework }, { sdk: WebKit.framework } ]
+    dependencies: [ { sdk: OpenGLES.framework }, { sdk: AVFoundation.framework }, { sdk: CoreMotion.framework }, { sdk: WebKit.framework }, { sdk: GameController.framework } ]
     info:
       path: D3X/Info.plist
       properties:
