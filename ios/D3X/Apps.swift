@@ -113,7 +113,7 @@ final class Apps {
     }
     private var second = false                      // the settings have two pages, so nothing hides behind the bar
     func settings() {
-        let p = window("settings", "Settings", 1200, 1230, 1.6) { [unowned self] p in
+        let p = window("settings", "Settings", 1200, 1230, 1.4) { [unowned self] p in
             let a: CGFloat = 30, b: CGFloat = 620, w: CGFloat = 550; var i = [Item]()
             i += choose(a, 78, w, "Hand style", Cfg.hands, cfg.hand, p) { [unowned self] in cfg.hand = $0 }
             i += choose(a, 180, w, "View", ["3D room", "No depth", "My real room"], cfg.mode, p) { [unowned self] in vr.see($0) }
@@ -149,6 +149,7 @@ final class Apps {
             i.append(Item(rect: R(120, 1665, 960, 110), text: "Hand tracking: \(h.rate) per second, \(h.delay) ms old, \(h.work) ms each on the \(h.onGpu ? "graphics chip" : "processor")   Screen \(vr.fps)\n" + (n.map { String(format: "Finger gap %.2f, clicks below %.2f, hand at %.0f cm", $0.ratio, $0.track.pinch.limit, $0.track.depth * 100) } ?? "No hand in view") + (w8.map { "\nPage: \($0.shots) copies, \(Int($0.shotTime / Double(max($0.shots, 1)) * 1000)) ms each. \($0.seen), \($0.films) frames" } ?? ""), size: 21, color: Ink.dim, left: true, lines: 3))
             i = i.filter { ($0.rect.minY > 720) == self.second }.map { a in var b = a; if self.second { b.rect.origin.y -= 648 }; return b }
             i.append(button(R(330, 1145, 540, 60), second ? "Back to the first page" : "More settings", true) { [unowned self, unowned p] in second.toggle(); p.refresh() }); return i }
+        if let p = p { p.place(p.goalYaw, p.goalPitch + 0.09) }              // a tall window: its last row stays above the bar
         p?.redrawEvery = 0.5
     }
 
