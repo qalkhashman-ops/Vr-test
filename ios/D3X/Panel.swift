@@ -46,11 +46,11 @@ final class Panel {
     deinit { }
     func refresh() { dirty = true }
     /// Walking: where this window has moved to as seen from the eyes since it was put here, in metres, and how far it is turned away from them.
-    private var walked = V3(0, 0, 0); private(set) var turn: Float = 0
+    private var walked = V3(0, 0, 0); private(set) var turn: Float = 0; private var aim: Float = 0          // aim: how it really stands to you. turn: no more than that, so it can always be read
     /// The head has moved by this much. The window stays where it is in the room, and keeps its angle until you look at it from far aside.
     func walk(_ m: V3) {
         let old = yaw; (yaw, pitch, dist) = Geo.moved(yaw, pitch, dist, m); (goalYaw, goalPitch, goalDist) = Geo.moved(goalYaw, goalPitch, goalDist, m); walked += m
-        if chrome { turn = (turn - Geo.wrap(yaw - old)).clamped(-0.95, 0.95) }
+        if chrome { let d = Geo.wrap(yaw - old); aim = Geo.wrap(aim - d); turn = (turn - d).clamped(-0.95, 0.95) }
     }
     /// Where it would be if you had not walked: turn, height, distance.
     var spot: (Float, Float, Float) { Geo.moved(goalYaw, goalPitch, goalDist, -walked) }
@@ -58,7 +58,7 @@ final class Panel {
     func unwalk() { if walked == V3(0, 0, 0) { return }; (goalYaw, goalPitch, goalDist) = spot; settle() }
     /// This is its place now.
     func settle() { walked = V3(0, 0, 0) }
-    func place(_ y: Float, _ p: Float, _ d: Float? = nil, snap: Bool = true) { if snap { walked = V3(0, 0, 0); turn = 0 }; goalYaw = y; goalPitch = p; if let d = d { goalDist = d }; if snap { yaw = y; pitch = p; dist = goalDist } }
+    func place(_ y: Float, _ p: Float, _ d: Float? = nil, snap: Bool = true) { if snap { walked = V3(0, 0, 0); turn = 0; aim = 0 }; goalYaw = y; goalPitch = p; if let d = d { goalDist = d }; if snap { yaw = y; pitch = p; dist = goalDist } }
     func shift(_ y: Float, _ p: Float, snap: Bool) { walked = Geo.ry(y).rot(walked); goalYaw = Geo.wrap(goalYaw + y); goalPitch += p; if snap { yaw = goalYaw; pitch = goalPitch } }
 
     /// much: how liquid everything moves, 0 stiff .. 1.
@@ -72,7 +72,7 @@ final class Panel {
         }
         flow.step(dt, under); goo.ready = drawn; ring?.step(dt, visible, much)
         if headLocked { goo.step(dt, visible, much: much); return }
-        if grabbed || walked == V3(0, 0, 0) { turn *= exp(-dt * 7) }
+        if grabbed || walked == V3(0, 0, 0) { aim *= exp(-dt * 7) }; turn += (aim.clamped(-0.95, 0.95) - turn) * (1 - exp(-dt * 9))
         let oy = yaw, op = pitch
         let k = 1 - exp(-dt * (grabbed ? (slow ? 10 : 17) : 8))
         yaw = Geo.wrap(yaw + Geo.wrap(goalYaw - yaw) * k); pitch += (goalPitch - pitch) * k; dist += (goalDist - dist) * k; width += (goalWidth - width) * k

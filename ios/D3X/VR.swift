@@ -320,11 +320,11 @@ final class VRController: UIViewController {
     }
 
     /// Tells about the new moves once, a while after the start.
-    private var newsAt: Float = 0; private let fresh = ["New: finger press. Aim at a button, then reach out to it", "New: two fingers turn all windows from where they are, as often as you like"]
+    private var newsAt: Float = 0; private lazy var fresh: [String] = (Cfg.it.news < 29 ? ["New: finger press. Aim at a button, then reach out to it", "New: two fingers turn all windows from where they are, as often as you like"] : []) + ["New: My real room, under Rooms. Windows stay in place while you walk around"]
     private func news(_ dt: Float) {
-        if Cfg.it.news >= 29 || Demo.on { return }; let was = newsAt; newsAt += dt
+        if Cfg.it.news >= 31 || Demo.on { return }; let was = newsAt; newsAt += dt
         for i in fresh.indices { let at = 7 + Float(i) * 4.2; if was < at && newsAt >= at { apps.say(fresh[i]) } }
-        if newsAt > 16 { Cfg.it.news = 29; Cfg.it.save() }
+        if newsAt > 7 + Float(fresh.count) * 4.2 { Cfg.it.news = 31; Cfg.it.save() }
     }
 
     // ---------- two fingers up: carry every window ----------
