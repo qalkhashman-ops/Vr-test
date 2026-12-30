@@ -17,7 +17,7 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func relens() { queue.async { [self] in session.stopRunning(); for i in session.inputs { session.removeInput(i) }; for o in session.outputs { session.removeOutput(o) }; both = false; camera() } }
     var found: (([Seen], Double, Double) -> Void)?, failed: ((String) -> Void)?
     var wantBoth = false, two = true, keep = false
-    var latest: CVPixelBuffer?
+    var latest: (px: CVPixelBuffer, taken: Double)?       // the camera's picture and when it was taken, while the real room is shown
     private(set) var rate = 0, delay = 0, work = 0, onGpu = false
     private var readAt = 0.0, handAt = 0.0
     private var frames = 0, delays = 0.0, works = 0.0, since = 0.0
@@ -40,7 +40,7 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func stop() { queue.async { [self] in session.stopRunning(); solo = nil; duo = nil } }
     private func say(_ s: String) { DispatchQueue.main.async { self.failed?(s) } }
     private func camera() {
-        let kinds: [AVCaptureDevice.DeviceType] = Cfg.it.wide ? [.builtInUltraWideCamera, .builtInWideAngleCamera] : [.builtInWideAngleCamera, .builtInUltraWideCamera]
+        let real = Cfg.it.mode == 2, kinds: [AVCaptureDevice.DeviceType] = (real ? Cfg.it.seeWide : Cfg.it.wide) ? [.builtInUltraWideCamera, .builtInWideAngleCamera] : [.builtInWideAngleCamera, .builtInUltraWideCamera]
         guard let dev = kinds.lazy.compactMap({ AVCaptureDevice.default($0, for: .video, position: .back) }).first, let input = try? AVCaptureDeviceInput(device: dev) else { say("No camera found. Look at things and tap the screen to click."); return }
         session.beginConfiguration(); session.sessionPreset = .inputPriority
         if session.canAddInput(input) { session.addInput(input) }
@@ -49,15 +49,15 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let all = dev.formats.filter { let d = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return d.width * 3 == d.height * 4 && d.width >= 640 && d.width <= 2100 && CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange }
         let best = all.max { a, b in
             let fa = fps(a), fb = fps(b); if fa != fb { return fa < fb }
-            let wa = abs(Int(CMVideoFormatDescriptionGetDimensions(a.formatDescription).width) - 1100), wb = abs(Int(CMVideoFormatDescriptionGetDimensions(b.formatDescription).width) - 1100); return wa > wb
+            let wa = abs(Int(CMVideoFormatDescriptionGetDimensions(a.formatDescription).width) - (real ? 1440 : 1100)), wb = abs(Int(CMVideoFormatDescriptionGetDimensions(b.formatDescription).width) - (real ? 1440 : 1100)); return wa > wb
         }
         if let f = best, (try? dev.lockForConfiguration()) != nil {
             dev.activeFormat = f; let t = CMTime(value: 1, timescale: CMTimeScale(fps(f))); dev.activeVideoMinFrameDuration = t; dev.activeVideoMaxFrameDuration = t
             // short exposures: indoors cameras like to keep the shutter open for long, and a moving hand becomes a smear
-            if Cfg.it.sharp { let least = f.minExposureDuration, most = f.maxExposureDuration, want = CMTime(value: 1, timescale: 120); dev.activeMaxExposureDuration = CMTimeMaximum(least, CMTimeMinimum(most, want)) }
+            if Cfg.it.sharp && !real { let least = f.minExposureDuration, most = f.maxExposureDuration, want = CMTime(value: 1, timescale: 120); dev.activeMaxExposureDuration = CMTimeMaximum(least, CMTimeMinimum(most, want)) }
             if dev.isGeometricDistortionCorrectionSupported { dev.isGeometricDistortionCorrectionEnabled = true }
             // hands are at arm's length, so do not let the focus hunt far away
-            if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .near }; if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
+            if dev.isAutoFocusRangeRestrictionSupported && !real { dev.autoFocusRangeRestriction = .near }; if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
             dev.unlockForConfiguration()
         } else { session.sessionPreset = .vga640x480 }
         let out = AVCaptureVideoDataOutput(); out.alwaysDiscardsLateVideoFrames = true; out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]; out.setSampleBufferDelegate(self, queue: queue)
@@ -78,12 +78,13 @@ final class Hands: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         for i in 0..<ch { memcpy(b + i * rb, a + (y + i) * ra + x * 4, cw * 4) }; return q
     }
     func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
-        guard let px = CMSampleBufferGetImageBuffer(s), let one = solo else { return }
+        guard let px = CMSampleBufferGetImageBuffer(s) else { return }
         let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px); tanY = tanX * (h < w ? Float(h) / Float(w) : 0.75)
-        let from = CACurrentMediaTime()
+        let from = CACurrentMediaTime(); var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
+        if keep { let shot = (px: px, taken: taken); DispatchQueue.main.async { self.latest = shot } }
+        guard let one = solo else { return }
         // about 30 readings a second are plenty, the drawing smooths between them. With no hand in sight half of that will find one.
-        if from - readAt < (from - handAt > 1.5 && !keep ? 0.060 : 0.026) { return }; readAt = from; var taken = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(s)); if !(from - taken > 0 && from - taken < 0.4) { taken = from - 0.04 }
-        if keep { DispatchQueue.main.async { self.latest = px } }
+        if from - readAt < (from - handAt > 1.5 ? 0.060 : 0.026) { return }; readAt = from;
         let ox = lookout.x, oy = lookout.y, os = lookout.s, full = lookout.whole
         guard let pic = try? MPImage(pixelBuffer: full ? px : piece(px, ox, oy, os) ?? px) else { return }
         let ms = max(Int(taken * 1000), lastMs + 1); lastMs = ms

@@ -75,10 +75,12 @@ final class VRController: UIViewController {
         raw = r; rawAt = m.timestamp; if !centred { yaw0 = Geo.yawOf(r); centred = true }
         head = placed(r); past.append((m.timestamp, head)); if past.count > 120 { past.removeFirst(20) }
     }
-    private func headAt(_ t: Double) -> M3 { past.last { $0.0 <= t }?.1 ?? head }
+    func headAt(_ t: Double) -> M3 { past.last { $0.0 <= t }?.1 ?? head }
     private var bed: M3?
     /// From the real room into the virtual one. Lying down, the whole pose of the head becomes the new front, so the room turns with you: on your back or on your side.
     private func placed(_ r: M3) -> M3 { if let b = bed { return b.t * r }; return Geo.ry(-yaw0) * r }
+    /// 0 a room in 3D, 1 without depth, 2 the real room through the camera.
+    func see(_ mode: Int) { let c = Cfg.it, was = c.mode == 2; c.mode = mode; c.save(); if was != (mode == 2) { hands.latest = nil; hands.relens(); if mode == 2 { apps.say("This is your real room, seen by the camera. Distances look a little off, so move slowly.") } } }
     func recenter() { if let r = raw { yaw0 = Geo.yawOf(r); bed = Cfg.it.lying ? r : nil; head = placed(r) }; apps.unsweep() }
 
     // ---------- comfort: sounds, eyes, sleep, heat ----------
@@ -117,7 +119,7 @@ final class VRController: UIViewController {
 
     // ---------- hands ----------
     private func accept(_ list: [Hands.Seen], _ taken: Double, _ now: Double) {
-        let head = headAt(taken), cfg = Cfg.it, cam = cfg.mode == 2 ? V3(0, 0, 0) : hands.eyeToCamera; var used = [false, false], other: V3?
+        let head = headAt(taken), cfg = Cfg.it, cam = cfg.mode == 2 ? hands.eyeToCamera * 0.44 : hands.eyeToCamera; var used = [false, false], other: V3?
         for s in list {
             let here = Geo.norm(head.rot(V3(s.x[9], s.y[9], -1))); if let o = other, simd_dot(here, o) > 0.9965 { continue }; other = here
             func match(_ i: Int) -> Float { let p = pointers[i]; if used[i] { return -2 }; if !p.active { return now - p.bornAt < 0.4 ? p.hint.map { simd_dot($0, here) - 0.02 } ?? -2 : -2 }; guard let a = p.track.place(taken) else { return -2 }; return simd_dot(Geo.norm(a), here) }

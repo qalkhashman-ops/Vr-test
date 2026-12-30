@@ -66,6 +66,13 @@ void main(){ vec2 p=vP*uHalf; float s=uS; vec2 w[7]=vec2[7](uPt[0],uPt[1],uPt[2]
  else if(uStyle==4){ float h=sqrt(clamp(-all_/(.12*s),0.,1.)); c=mix(vec3(.50,.51,.54),vec3(.95,.95,.96),h)-inner*.22; al=in_*.97*fade; }
  o=vec4(c,al*uAlpha); }
 """#
+/// The real room: each eye looks through the camera's picture as if it hung one metre away, turned to where the head was when it was taken. So the room stands still although the picture is a moment old.
+static let SEE_FS = #"""
+#version 300 es
+precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; uniform mat3 uTurn; uniform vec4 uView; uniform vec3 uEye,uCam; uniform vec2 uTan; uniform float uFade;
+void main(){ vec3 p=uTurn*(vec3(vP*uView.zw+uView.xy,-1.)+uEye)-uCam; vec2 q=p.xy/max(-p.z,1e-3)/uTan; vec2 k=smoothstep(vec2(0.),vec2(.09),1.-abs(q)); vec2 s=vec2(.5+q.x*.5,.5-q.y*.5);
+ o=vec4(texture(uTex,clamp(s,.002,.998)).rgb*k.x*k.y*step(p.z,0.)*uFade,1.); }
+"""#
 static let COPY_FS = #"""
 #version 300 es
 precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,vP*.5+.5).rgb,1.); }

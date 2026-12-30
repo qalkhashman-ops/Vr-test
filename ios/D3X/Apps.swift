@@ -98,11 +98,12 @@ final class Apps {
 
     // ---------- rooms and settings ----------
     func rooms() {
-        _ = window("rooms", "Rooms", 1100, 760, 1.4) { [unowned self] p in
-            var i = Cfg.order.enumerated().map { k, n in Item(rect: R(20 + 152 * CGFloat(k % 7), 78 + 186 * CGFloat(k / 7), 146, 176), text: Cfg.rooms[n], icon: Cfg.icons[n], size: 20, bg: cfg.env == n && cfg.mode != 2 ? Ink.pick : nil, corner: 24, tap: { [unowned self, unowned p] in cfg.env = n; if cfg.mode == 2 { cfg.mode = 0 }; cfg.save(); p.refresh() }) }
+        _ = window("rooms", "Rooms", 1100, 850, 1.4) { [unowned self] p in
+            var i = Cfg.order.enumerated().map { k, n in Item(rect: R(20 + 152 * CGFloat(k % 7), 78 + 186 * CGFloat(k / 7), 146, 176), text: Cfg.rooms[n], icon: Cfg.icons[n], size: 20, bg: cfg.env == n && cfg.mode != 2 ? Ink.pick : nil, corner: 24, tap: { [unowned self, unowned p] in cfg.env = n; if cfg.mode == 2 { vr.see(0) }; cfg.save(); p.refresh() }) }
             i += slider(R(30, 460, 1040, 90), "Room lights", 0, 1, cfg.dim, "\(Int(cfg.dim * 100))%") { [unowned self] in cfg.dim = $0 }
+            i += choose(30, 662, 1040, "Room or camera", ["3D room", "My real room (wide)", "My real room (main lens)"], cfg.mode != 2 ? 0 : cfg.seeWide ? 1 : 2, p) { [unowned self] in let w = cfg.seeWide; cfg.seeWide = $0 != 2; if $0 > 0 && cfg.mode == 2 && w != cfg.seeWide { vr.hands.relens() }; vr.see($0 == 0 ? 0 : 2) }
             i += choose(30, 556, 1040, "Room sounds (rain, waves, wind, thunder)", ["Off", "On"], cfg.sounds ? 1 : 0, p) { [unowned self] in cfg.sounds = $0 == 1 }
-            i.append(Item(rect: R(110, 662, 880, 60), text: "Storm bed has lightning. Rainforest and Beach flash softly at night.", size: 22, color: Ink.dim)); return i }
+            i.append(Item(rect: R(110, 764, 880, 60), text: "Storm bed has lightning. Rainforest and Beach flash softly at night.", size: 22, color: Ink.dim)); return i }
     }
     private func slider(_ r: CGRect, _ name: String, _ lo: Float, _ hi: Float, _ now: Float, _ show: String, _ set: @escaping (Float) -> Void) -> [Item] {
         [Item(rect: R(r.minX, r.minY, r.width * 0.7, 34), text: name, left: true), Item(rect: R(r.maxX - 140, r.minY, 140, 34), text: show, color: Ink.dim), Item(rect: R(r.minX, r.minY + 36, r.width, 44), slide: CGFloat((now - lo) / (hi - lo)), drag: { set(lo + (hi - lo) * Float($0)) })]
@@ -115,7 +116,7 @@ final class Apps {
         let p = window("settings", "Settings", 1200, 1230, 1.6) { [unowned self] p in
             let a: CGFloat = 30, b: CGFloat = 620, w: CGFloat = 550; var i = [Item]()
             i += choose(a, 78, w, "Hand style", Cfg.hands, cfg.hand, p) { [unowned self] in cfg.hand = $0 }
-            i += choose(a, 180, w, "View", ["Stereo", "Mono", "Passthrough"], cfg.mode, p) { [unowned self] in cfg.mode = $0 }
+            i += choose(a, 180, w, "View", ["3D room", "No depth", "My real room"], cfg.mode, p) { [unowned self] in vr.see($0) }
             i += choose(a, 282, w, "Appearance", ["Dark (night)", "Light (day)"], cfg.light ? 1 : 0, p) { [unowned self] in cfg.light = $0 == 1 }
             i += choose(a, 384, w, "Type on the keyboard by", ["Pinching", "Looking"], cfg.lookType ? 1 : 0, p) { [unowned self] in cfg.lookType = $0 == 1 }
             i += choose(a, 486, w, "Look to click when no hand is seen", ["Off", "On"], cfg.dwell ? 1 : 0, p) { [unowned self] in cfg.dwell = $0 == 1 }
@@ -202,12 +203,12 @@ final class Apps {
     private func ringMain() {
         let f = DateFormatter(); f.timeStyle = .short
         func go(_ a: @escaping () -> Void) -> () -> Void { { [unowned self] in closeWheel(); a() } }
-        fill("main", f.string(from: Date()), nil, [(Ico.play, "YouTube", go { [unowned self] in youtube() }), (Ico.clip, "TikTok", go { [unowned self] in tiktok() }), (Ico.chat, "Discord", go { [unowned self] in discord() }), (Ico.talk, "WhatsApp", go { [unowned self] in whatsapp() }), (Ico.hill, "Room", { [unowned self] in ringRooms() }), (Ico.door, "Main menu", go { [unowned self] in vr.leave() }), (Ico.palm, "Hand", { [unowned self] in ringHands() })] + Pins.all().suffix(2).map { q in (Ico.star, short(q.name), go { [unowned self] in pinned(q) }) }, -1)
+        fill("main", f.string(from: Date()), nil, [(Ico.play, "YouTube", go { [unowned self] in youtube() }), (Ico.clip, "TikTok", go { [unowned self] in tiktok() }), (Ico.chat, "Discord", go { [unowned self] in discord() }), (Ico.talk, "WhatsApp", go { [unowned self] in whatsapp() }), (Ico.hill, "Room", { [unowned self] in ringRooms() }), (Ico.eye, cfg.mode == 2 ? "VR room" : "My room", go { [unowned self] in vr.see(cfg.mode == 2 ? 0 : 2) }), (Ico.door, "Main menu", go { [unowned self] in vr.leave() }), (Ico.palm, "Hand", { [unowned self] in ringHands() })] + Pins.all().suffix(2).map { q in (Ico.star, short(q.name), go { [unowned self] in pinned(q) }) }, -1)
     }
     /// Seven rooms at a time, starting with the page the present room is on.
     private func ringRooms(_ at: Int? = nil) {
         let page = at ?? max(0, Cfg.order.firstIndex(of: cfg.env) ?? 0) / 7, pages = (Cfg.order.count + 6) / 7, l = Array(Cfg.order[(page * 7)..<min(page * 7 + 7, Cfg.order.count)])
-        var all: [(String, String, () -> Void)] = l.map { n in (Cfg.icons[n], Cfg.rooms[n], { [unowned self] in cfg.env = n; if cfg.mode == 2 { cfg.mode = 0 }; cfg.save(); ringRooms(page) }) }
+        var all: [(String, String, () -> Void)] = l.map { n in (Cfg.icons[n], Cfg.rooms[n], { [unowned self] in cfg.env = n; if cfg.mode == 2 { vr.see(0) }; cfg.save(); ringRooms(page) }) }
         all.append((Ico.more, "More", { [unowned self] in ringRooms((page + 1) % pages) })); fill("rooms \(page)", "Back", { [unowned self] in ringMain() }, all, l.firstIndex(of: cfg.env) ?? -1)
     }
     private func ringHands() { fill("hands", "Back", { [unowned self] in ringMain() }, Cfg.hands.enumerated().map { n, t in (Ico.palm, t, { [unowned self] in cfg.hand = n; cfg.save(); ringHands() }) }, cfg.hand) }

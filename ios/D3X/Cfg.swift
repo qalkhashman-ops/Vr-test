@@ -19,6 +19,7 @@ final class Cfg: ObservableObject {
     @Published var twoHands = true
     @Published var dwell = false
     @Published var poke = true                     // press by resting the pointer finger on a button
+    @Published var seeWide = true                   // the real room through the ultra-wide lens
     @Published var rests = false                    // resting the finger on a button for a moment presses it too
     static let pokes = ["Off", "Reach out", "Reach or rest"]
     @Published var fist = true                     // a fist takes hold of a window anywhere
@@ -50,7 +51,7 @@ final class Cfg: ObservableObject {
         env = Int(f("env2", 8)); if env < 0 || env >= Cfg.rooms.count { env = 8 }; mode = Int(f("mode", 0)); hand = Int(f("hand", 0)); ipd = f("ipd", 60); lens = f("lens", 42); curve = f("curve", 1); lift = f("lift", -3.3)
         pinch = f("pinch", 1); dim = f("dim", 0.6); lookWait = f("lookWait2", 1); fist = b("fist", true); fingerScroll = b("fingerScroll", true); pace = f("pace", 1); news = Int(f("news", 0)); fx = f("fx", 0.6); warm = f("warm", 0); bright = f("bright", 1); lying = b("lying", false); pull = min(max(Int(f("pull", 1)), 0), 2)
         liquid = Int(f("liquid", 2)); edge = f("edge", 0.65); dockYaw = f("dockYaw", 0); dockPitch = f("dockPitch", -0.44); dockDist = f("dockDist", 1.7)
-        light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); wide = b("wide", false); poke = b("poke", true); rests = b("rests", false); sounds = b("sounds", false); sharp = b("sharp", true); glide = Int(f("glide", 1)); HandTrack.names = f("names", 0.4)
+        light = b("light", false); lookType = b("lookType", true); twoHands = b("twoHands", true); dwell = b("dwell", false); wide = b("wide", false); poke = b("poke", true); rests = b("rests", false); seeWide = b("seeWide", true); sounds = b("sounds", false); sharp = b("sharp", true); glide = Int(f("glide", 1)); HandTrack.names = f("names", 0.4)
     }
     func save() {
         var numbers: [(String, Float)] = []
@@ -59,7 +60,7 @@ final class Cfg: ObservableObject {
         numbers += [("news", Float(news)), ("fx", fx), ("warm", warm), ("bright", bright), ("pull", Float(pull)), ("liquid", Float(liquid))] as [(String, Float)]
         numbers += [("edge", edge), ("dockYaw", dockYaw), ("dockPitch", dockPitch), ("dockDist", dockDist), ("names", HandTrack.names)] as [(String, Float)]
         for (k, v) in numbers { d.set(v, forKey: k) }
-        let switches: [(String, Bool)] = [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide), ("poke", poke), ("rests", rests), ("fist", fist), ("lying", lying), ("fingerScroll", fingerScroll), ("sounds", sounds), ("sharp", sharp)]
+        let switches: [(String, Bool)] = [("light", light), ("lookType", lookType), ("twoHands", twoHands), ("dwell", dwell), ("wide", wide), ("poke", poke), ("rests", rests), ("seeWide", seeWide), ("fist", fist), ("lying", lying), ("fingerScroll", fingerScroll), ("sounds", sounds), ("sharp", sharp)]
         for (k, v) in switches { d.set(v, forKey: k) }
     }
     func standardLens() { ipd = 60; lens = 42; curve = 1; lift = -3.3; save() }
