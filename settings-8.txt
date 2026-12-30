@@ -1,0 +1,30 @@
+D3X -0.0 launched
+D3X 1.4 VR opening
+D3X 1.6 graphics ready true
+D3X 1.6 VR loaded
+D3X 2.2 VR shown (874.0, 402.0)
+D3X 2.3 frame starts 2622x1206
+D3X 2.3 room drawn
+D3X 2.8 windows drawn
+D3X 4.7 hands drawn
+D3X 4.7 room drawn
+D3X 4.8 windows drawn
+D3X 6.0 hands drawn
+D3X frame 2622x1206 gl 0 fb true took 5458 ms
+D3X 7.9 frame starts 2622x1206
+D3X 7.9 room drawn
+D3X 8.5 windows drawn
+D3X 8.6 hands drawn
+D3X 8.6 room drawn
+D3X 9.1 windows drawn
+D3X 9.2 hands drawn
+D3X 9.9 frame starts 2622x1206
+D3X 9.9 room drawn
+D3X 10.9 windows drawn
+D3X 11.0 hands drawn
+D3X 11.0 room drawn
+D3X 12.0 windows drawn
+D3X 12.1 hands drawn
+D3X 14.6 room pictures ready
+D3X screen 1 per second
+com.qalkhashman.d3x: 8461
