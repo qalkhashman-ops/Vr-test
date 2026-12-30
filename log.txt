@@ -1,0 +1,51 @@
+30
+Success
+Number of camera devices: 1
+    Device 0 maps to "0"
+lib/x86/ lib/x86_64/ Success
+Reset_position Track_horizontal_plane Track_vertical_plane Walk_to_image_room Starting: Intent { cmp=com.phonevr/.MainActivity }
+== full: pid 2615   7:48:00 PM screen 5 walk lost 0.00 0.00 0.00 pics 95 cam 50 reads 50 last 0ms 7:48:05 PM screen 5 walk lost 0.00 0.00 0.00 pics 116 cam 61 reads 61 last 0ms 
+== full2: pid 2615   7:48:25 PM screen 6 walk lost 0.00 0.00 0.00 pics 191 cam 101 reads 101 last 0ms 7:48:31 PM screen 5 walk lost 0.00 0.00 0.00 pics 214 cam 112 reads 112 last 0ms 
+7:47:20 PM  free 4872 MB  java 4 MB  native 10 MB  windows 1+0  heat 0  screen 0  hands 0  room 9  no walk cam 0 reads 0 last 0ms
+7:47:29 PM  free 4869 MB  java 4 MB  native 22 MB  windows 1+0  heat 0  screen 1  hands 0  room 9  no walk cam 0 reads 0 last 0ms
+7:47:35 PM  free 4816 MB  java 4 MB  native 80 MB  windows 1+0  heat 0  screen 4  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 1 cam 1 reads 1 last 0ms
+7:47:40 PM  free 4823 MB  java 6 MB  native 81 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 20 cam 12 reads 12 last 0ms
+7:47:45 PM  free 4826 MB  java 5 MB  native 81 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 37 cam 20 reads 20 last 0ms
+7:47:50 PM  free 4825 MB  java 7 MB  native 81 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 58 cam 30 reads 30 last 0ms
+7:47:55 PM  free 4823 MB  java 6 MB  native 81 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 76 cam 41 reads 41 last 0ms
+7:48:00 PM  free 4824 MB  java 5 MB  native 81 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 95 cam 50 reads 50 last 0ms
+7:48:05 PM  free 4824 MB  java 7 MB  native 82 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 116 cam 61 reads 61 last 0ms
+7:48:10 PM  free 4823 MB  java 6 MB  native 82 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 137 cam 72 reads 72 last 0ms
+7:48:15 PM  free 4828 MB  java 5 MB  native 82 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 155 cam 82 reads 82 last 0ms
+7:48:20 PM  free 4827 MB  java 7 MB  native 82 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 172 cam 91 reads 91 last 0ms
+7:48:25 PM  free 4828 MB  java 5 MB  native 82 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 191 cam 101 reads 101 last 0ms
+7:48:31 PM  free 4829 MB  java 4 MB  native 82 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  walk lost 0.00 0.00 0.00 pics 214 cam 112 reads 112 last 0msStarting: Intent { cmp=com.phonevr/.MainActivity }
+== camerax: pid 2821   7:49:16 PM screen 5 no walk cam 97 reads 94 last 0ms 7:49:21 PM screen 6 no walk cam 118 reads 114 last 0ms 
+== camerax2: pid 2821   7:49:42 PM screen 6 no walk cam 193 reads 184 last 0ms 7:49:47 PM screen 6 no walk cam 210 reads 201 last 0ms 
+7:48:41 PM  free 4854 MB  java 5 MB  native 21 MB  windows 1+0  heat 0  screen 1  hands 0  room 9  no walk cam 0 reads 0 last 0ms
+7:48:46 PM  free 4858 MB  java 8 MB  native 23 MB  windows 1+0  heat 0  screen 3  hands 0  room 9  no walk cam 4 reads 3 last 0ms
+7:48:51 PM  free 4855 MB  java 9 MB  native 23 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 16 reads 15 last 0ms
+7:48:56 PM  free 4857 MB  java 11 MB  native 22 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 36 reads 34 last 0ms
+7:49:01 PM  free 4853 MB  java 13 MB  native 22 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 55 reads 52 last 0ms
+7:49:06 PM  free 4851 MB  java 15 MB  native 23 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 72 reads 69 last 0ms
+7:49:11 PM  free 4849 MB  java 16 MB  native 22 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 85 reads 82 last 0ms
+7:49:16 PM  free 4847 MB  java 18 MB  native 22 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 97 reads 94 last 0ms
+7:49:21 PM  free 4852 MB  java 20 MB  native 22 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 118 reads 114 last 0ms
+7:49:26 PM  free 4843 MB  java 22 MB  native 22 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 136 reads 132 last 0ms
+7:49:31 PM  free 4845 MB  java 23 MB  native 22 MB  windows 1+0  heat 0  screen 5  hands 0  room 9  no walk cam 157 reads 150 last 0ms
+7:49:37 PM  free 4844 MB  java 25 MB  native 22 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 175 reads 167 last 0ms
+7:49:42 PM  free 4842 MB  java 26 MB  native 24 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 193 reads 184 last 0ms
+7:49:47 PM  free 4863 MB  java 5 MB  native 21 MB  windows 1+0  heat 0  screen 6  hands 0  room 9  no walk cam 210 reads 201 last 0ms12-30 19:48:35.573   531  1556 W ActivityTaskManager: Force removing ActivityRecord{2082f7e u0 com.phonevr/.MainActivity t9 f}}: app died, no saved state
+12-30 19:48:35.619   531   845 I WindowManager: WIN DEATH: Window{159605d u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 19:48:35.624   531  1832 I WindowManager: WIN DEATH: Window{a4ad685 u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 19:48:35.628   531   566 I WindowManager: WIN DEATH: Window{498f4eb u0 Sys2030:com.phonevr/com.phonevr.MainActivity}
+12-30 19:48:35.630   531   567 I WindowManager: WIN DEATH: null
+12-30 19:45:06.994   531  1808 I am_proc_died: [0,2035,com.android.quicksearchbox,985,19]
+12-30 19:45:25.164   531   566 I am_proc_died: [0,1356,com.android.cellbroadcastreceiver,985,19]
+12-30 19:45:25.165   531   844 I am_proc_died: [0,2090,com.android.calendar,975,19]
+12-30 19:45:59.822   531   844 I am_proc_died: [0,2148,com.android.camera2,985,19]
+12-30 19:45:59.825   531   567 I am_proc_died: [0,2124,com.android.localtransport,985,19]
+12-30 19:48:15.850   531  2184 I am_proc_died: [0,2178,com.android.contacts,985,19]
+12-30 19:48:35.565   531  1556 I am_kill : [0,2615,com.phonevr,0,stop com.phonevr due to from pid 2796]
+12-30 19:49:21.036   531  1832 I am_proc_died: [0,2204,com.android.deskclock,985,19]
+== times not responding: 0

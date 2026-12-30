@@ -1,0 +1,4 @@
+I/CameraLatencyHistogram(  439): Stream 0 dequeueBuffer latency histogram (464) samples:
+I/CameraLatencyHistogram(  439): Stream 1 dequeueBuffer latency histogram (464) samples:
+I/OpenGLRenderer( 2821): Davey! duration=784ms; Flags=1, IntendedVsync=236883560701, Vsync=237150227357, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=237152652946, AnimationStart=237152655872, PerformTraversals
+I/OpenGLRenderer( 2821): Davey! duration=808ms; Flags=1, IntendedVsync=236883560701, Vsync=237150227357, OldestInputEvent=9223372036854775807, NewestInputEvent=0, HandleInputStart=237152652946, AnimationStart=237152655872, PerformTraversals
