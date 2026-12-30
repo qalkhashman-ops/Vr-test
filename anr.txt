@@ -1,0 +1,150 @@
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x71ed4498 self=0x762551c90380
+  | sysTid=4969 nice=-10 cgrp=top-app sched=0/0 handle=0x76264f449088
+  | state=S schedstat=( 822315754 1018831083 1290 ) utm=49 stm=32 core=3 HZ=100
+  | stack=0x7fffd410b000-0x7fffd410d000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 0008f806  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22) (BuildId: fcb82240218d1473de1e3d2137c0be35)
+  native: #01 pc 0006c91b  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex+155) (BuildId: fcb82240218d1473de1e3d2137c0be35)
+  native: #02 pc 00079e88  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+56) (BuildId: fcb82240218d1473de1e3d2137c0be35)
+  native: #03 pc 002e2aeb  /system/lib64/libhwui.so (android::uirenderer::renderthread::DrawFrameTask::drawFrame+379) (BuildId: 59fca66c51f3945e32200c
+  native: #04 pc 00661dee  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (art_jni_trampoline+174)
+  native: #05 pc 004d23a8  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.graphics.HardwareRenderer.syncAndDrawFrame+168)
+  native: #06 pc 004c2ab5  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.view.ThreadedRenderer.draw+421)
+  native: #07 pc 004bffcf  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.view.ViewRootImpl.draw+3199)
+  native: #08 pc 004be9f7  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.view.ViewRootImpl.performDraw+791)
+  native: #09 pc 00467439  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.view.ViewRootImpl.performTraversals+18233)
+  native: #10 pc 00462790  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (android.view.ViewRootImpl.doTraversal+272)
+--
+"GLThread 50" prio=5 tid=18 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x203cfb0 self=0x762551cc7d80
+  | sysTid=4989 nice=0 cgrp=top-app sched=0/0 handle=0x7622faf23690
+  | state=R schedstat=( 22952990012 4542300768 6660 ) utm=50 stm=2244 core=3 HZ=100
+  | stack=0x7622fae20000-0x7622fae22000 stackSize=1037KB
+  | held mutexes=
+  native: #00 pc 000dc8a7  /apex/com.android.runtime/lib64/bionic/libc.so (read+7) (BuildId: fcb82240218d1473de1e3d2137c0be35)
+  native: #01 pc 0001a382  /vendor/lib64/egl/libEGL_emulation.so (qemu_pipe_read+18) (BuildId: 973ca4c519f4bc05637a8fb444d96f05)
+  native: #02 pc 0000e3af  /vendor/lib64/libOpenglSystemCommon.so (QemuPipeStream::commitBufferAndReadFully+367) (BuildId: 6dd141487dd526bb1a1a87970b0
+  native: #03 pc 0000bb61  /vendor/lib64/lib_renderControl_enc.so ((anonymous namespace)::rcCreateSyncKHR_enc+353) (BuildId: 68ed32e942105df6d94345d3c
+  native: #04 pc 00015478  /vendor/lib64/egl/libEGL_emulation.so (createNativeSync+120) (BuildId: 973ca4c519f4bc05637a8fb444d96f05)
+  native: #05 pc 0000f218  /vendor/lib64/egl/libEGL_emulation.so (egl_window_surface_t::swapBuffers+232) (BuildId: 973ca4c519f4bc05637a8fb444d96f05)
+  native: #06 pc 00014661  /vendor/lib64/egl/libEGL_emulation.so (eglSwapBuffers+513) (BuildId: 973ca4c519f4bc05637a8fb444d96f05)
+  native: #07 pc 00023602  /system/lib64/libEGL.so (android::eglSwapBuffersWithDamageKHRImpl+1042) (BuildId: 88ca89e9a6d7fc01edcb6da366fefcca)
+  native: #08 pc 0001ef76  /system/lib64/libEGL.so (eglSwapBuffers+38) (BuildId: 88ca89e9a6d7fc01edcb6da366fefcca)
+  native: #09 pc 00121dea  /system/lib64/libandroid_runtime.so (android::jni_eglSwapBuffers+154) (BuildId: 88fea1b94cf3198cbd0e8df7e23e9710)
+  native: #10 pc 00664d60  [anon_shmem:dalvik-jit-code-cache] (offset 2000000) (art_jni_trampoline+192)
+--
+"pool-3-thread-1" prio=5 tid=39 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x213a5d8 self=0x762551d066c0
+  | sysTid=5052 nice=0 cgrp=top-app sched=0/0 handle=0x7622f4e49690
+  | state=S schedstat=( 9288794 1251280 5 ) utm=0 stm=0 core=1 HZ=100
+  | stack=0x7622f4d46000-0x7622f4d48000 stackSize=1037KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.park(LockSupport.java:371)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionNode.block(AbstractQueuedSynchronizer.java:519)
+  at java.util.concurrent.ForkJoinPool.unmanagedBlock(ForkJoinPool.java:3805)
+  at java.util.concurrent.ForkJoinPool.managedBlock(ForkJoinPool.java:3746)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:1707)
+  at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:435)
+  at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1082)
+  at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+--
+"main" prio=5 tid=1 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x71ed4498 self=0x762551c90380
+  | sysTid=671 nice=-2 cgrp=foreground sched=0/0 handle=0x76264f449088
+  | state=S schedstat=( 10145862884 14268821986 21619 ) utm=726 stm=288 core=2 HZ=100
+  | stack=0x7fffd410b000-0x7fffd410d000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 0008f806  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22) (BuildId: fcb82240218d1473de1e3d2137c0be35)
+  native: #01 pc 0046d6af  /apex/com.android.art/lib64/libart.so (art::ConditionVariable::WaitHoldingLocks+111) (BuildId: 108a321dc93c20580e74b855c407
+  native: #02 pc 00698843  /apex/com.android.art/lib64/libart.so (art::JNI<false>::CallObjectMethodV+595) (BuildId: 108a321dc93c20580e74b855c407e975)
+  native: #03 pc 000e99cb  /system/lib64/libandroid_runtime.so (_JNIEnv::CallObjectMethod+139) (BuildId: 88fea1b94cf3198cbd0e8df7e23e9710)
+  native: #04 pc 002191b5  /system/lib64/libandroid_runtime.so ((anonymous namespace)::Receiver::handleEvent+85) (BuildId: 88fea1b94cf3198cbd0e8df7e23
+  native: #05 pc 000175db  /system/lib64/libutils.so (android::Looper::pollOnce+1787) (BuildId: 5cc628b071d29c54b7d93955e6a5c990)
+  native: #06 pc 001b92a6  /system/lib64/libandroid_runtime.so (android::android_os_MessageQueue_nativePollOnce+38) (BuildId: 88fea1b94cf3198cbd0e8df7
+  at android.os.MessageQueue.nativePollOnce(Native method)
+  at android.os.MessageQueue.nextConcurrent(MessageQueue.java:836)
+  at android.os.MessageQueue.next(MessageQueue.java:1023)
+  at android.os.Looper.loopOnce(Looper.java:196)
+--
+"pool-57-thread-1" prio=5 tid=49 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x3211d50 self=0x762551d25b60
+  | sysTid=1694 nice=0 cgrp=foreground sched=0/0 handle=0x7622cf71d690
+  | state=S schedstat=( 6222302 378729257 165 ) utm=0 stm=0 core=2 HZ=100
+  | stack=0x7622cf61a000-0x7622cf61c000 stackSize=1037KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.park(LockSupport.java:371)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionNode.block(AbstractQueuedSynchronizer.java:519)
+  at java.util.concurrent.ForkJoinPool.unmanagedBlock(ForkJoinPool.java:3805)
+  at java.util.concurrent.ForkJoinPool.managedBlock(ForkJoinPool.java:3746)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:1707)
+  at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:435)
+  at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1082)
+  at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+--
+"pool-7-thread-1" prio=5 tid=54 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x29a4600 self=0x762551d12970
+  | sysTid=770 nice=0 cgrp=foreground sched=0/0 handle=0x7622cde71690
+  | state=S schedstat=( 7972934 3635016 15 ) utm=0 stm=0 core=2 HZ=100
+  | stack=0x7622cdd6e000-0x7622cdd70000 stackSize=1037KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.park(LockSupport.java:371)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionNode.block(AbstractQueuedSynchronizer.java:519)
+  at java.util.concurrent.ForkJoinPool.unmanagedBlock(ForkJoinPool.java:3805)
+  at java.util.concurrent.ForkJoinPool.managedBlock(ForkJoinPool.java:3746)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:1707)
+  at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:435)
+  at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1082)
+  at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+--
+"pool-194-thread-1" prio=5 tid=65 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x32caec0 self=0x762551e31680
+  | sysTid=1796 nice=0 cgrp=foreground sched=0/0 handle=0x76223e0d5690
+  | state=S schedstat=( 29643823 589422188 146 ) utm=1 stm=1 core=3 HZ=100
+  | stack=0x76223dfd2000-0x76223dfd4000 stackSize=1037KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.park(LockSupport.java:371)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionNode.block(AbstractQueuedSynchronizer.java:519)
+  at java.util.concurrent.ForkJoinPool.unmanagedBlock(ForkJoinPool.java:3805)
+  at java.util.concurrent.ForkJoinPool.managedBlock(ForkJoinPool.java:3746)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:1707)
+  at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:435)
+  at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1082)
+  at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+--
+"pool-17-thread-1" prio=5 tid=98 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x2bd7550 self=0x762551d3a920
+  | sysTid=839 nice=0 cgrp=foreground sched=0/0 handle=0x7622cb521690
+  | state=S schedstat=( 10590715 298775896 198 ) utm=1 stm=0 core=1 HZ=100
+  | stack=0x7622cb41e000-0x7622cb420000 stackSize=1037KB
+  | held mutexes=
+  at jdk.internal.misc.Unsafe.park(Native method)
+  - waiting on an unknown object
+  at java.util.concurrent.locks.LockSupport.park(LockSupport.java:371)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionNode.block(AbstractQueuedSynchronizer.java:519)
+  at java.util.concurrent.ForkJoinPool.unmanagedBlock(ForkJoinPool.java:3805)
+  at java.util.concurrent.ForkJoinPool.managedBlock(ForkJoinPool.java:3746)
+  at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:1707)
+  at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:435)
+  at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1082)
+  at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)
+  at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+--
+"pool-6-thread-1" prio=5 tid=99 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x38f2fa0 self=0x762551e21c30
+  | sysTid=4842 nice=0 cgrp=foreground sched=0/0 handle=0x76223e864690
+  | state=S schedstat=( 7935306 73783 27 ) utm=0 stm=0 core=2 HZ=100
+  | stack=0x76223e761000-0x76223e763000 stackSize=1037KB
+  | held mutexes=

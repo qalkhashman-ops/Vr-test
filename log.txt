@@ -1,0 +1,63 @@
+36
+Success
+Number of camera devices: 1
+    Device 0 maps to "10"
+lib/x86/ lib/x86_64/ Success
+Reset_position Track_horizontal_plane Track_vertical_plane Walk_to_image_room Starting: Intent { cmp=com.phonevr/.MainActivity }
+== f_0: pid 4969   7:49:21 PM screen 1 walk ok 0.00 0.00 0.00 pics null cam 0 reads 0 last 0ms 7:49:29 PM screen 2 walk ok 0.00 0.00 0.00 pics null cam 4 reads 4 last 0ms 
+== f_1forward: pid 4969   7:49:21 PM screen 1 walk ok 0.00 0.00 0.00 pics null cam 0 reads 0 last 0ms 7:49:29 PM screen 2 walk ok 0.00 0.00 0.00 pics null cam 4 reads 4 last 0ms 
+== f_2right: pid 4969   7:49:55 PM screen 2 walk ok 0.20 0.00 -0.11 pics null cam 6 reads 6 last 0ms 7:50:00 PM screen 2 walk ok 0.90 0.00 -0.50 pics null cam 19 reads 19 last 0ms 
+== f_3left: pid 4969   7:50:10 PM screen 2 walk ok -1.20 0.00 -1.20 pics null cam 32 reads 32 last 0ms 7:50:15 PM screen 2 walk ok -1.20 0.00 -1.20 pics null cam 35 reads 35 last 0ms 
+== f_4back: pid 4969   7:50:25 PM screen 2 walk ok -0.00 0.00 0.00 pics null cam 51 reads 51 last 0ms 7:50:30 PM screen 2 walk ok -0.00 0.00 0.00 pics null cam 58 reads 58 last 0ms 
+== f_5away: pid 4969   7:50:35 PM screen 3 walk ok 0.00 0.00 2.60 pics null cam 69 reads 69 last 0ms 7:50:40 PM screen 4 walk ok 0.00 0.00 2.60 pics null cam 82 reads 82 last 0ms 
+== f_6near: pid 4969   7:50:50 PM screen 2 walk ok -0.00 0.00 -0.50 pics null cam 105 reads 105 last 0ms 7:50:55 PM screen 3 walk ok -0.00 0.00 -0.50 pics null cam 111 reads 111 last 0ms 
+== centred: pid 4969   7:51:00 PM screen 2 walk ok -0.00 0.00 -0.50 pics null cam 121 reads 119 last 0ms 7:51:05 PM screen 3 walk ok -0.00 0.00 -0.50 pics null cam 130 reads 128 last 0ms 
+Starting: Intent { cmp=com.phonevr/.MainActivity }
+== new: not responding 0
+Starting: Intent { cmp=com.phonevr/.MainActivity }
+== new: not responding 0
+Starting: Intent { cmp=com.phonevr/.MainActivity }
+== wide: pid 6323   7:53:56 PM screen 2 no walk cam 33 reads 33 last 0ms 7:54:01 PM screen 3 no walk cam 42 reads 42 last 0ms 
+12-30 19:53:18.463   671   706 I am_kill : [0,6092,com.phonevr,0,stop com.phonevr due to installPackageLI,333556]
+12-30 19:53:18.564   671   689 I am_proc_died: [0,6129,com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0,0,10]
+== times not responding: 0
+Dec 30, 2026 7:48:32 PM  room tracker
+java.lang.Exception: com.google.ar.core.exceptions.FatalException
+	at com.phonevr.Room.start$lambda$5(Room.kt:42)
+	at com.phonevr.Room.$r8$lambda$4GuSuDmW2HrdBZJ2xqy8IXL1fzg(Unknown Source:0)
+	at com.phonevr.Room$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1156)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+	at java.lang.Thread.run(Thread.java:1119)
+Caused by: com.google.ar.core.exceptions.FatalException
+	at java.lang.reflect.Constructor.newInstance0(Native Method)
+	at java.lang.reflect.Constructor.newInstance(Constructor.java:343)
+	at com.google.ar.core.Session.throwExceptionFromArStatus(Session.java:16)
+	at com.google.ar.core.Session.nativeCreateSessionAndWrapperWithFeatures(Native Method)
+	at com.google.ar.core.Session.<init>(Session.java:11)
+	at com.google.ar.core.Session.<init>(Session.java:4)
+	at com.phonevr.Room.start$lambda$5(Room.kt:36)
+	... 5 more
+
+Dec 30, 2026 7:51:48 PM  room tracker
+java.lang.Exception: com.google.ar.core.exceptions.FatalException
+	at com.phonevr.Room.start$lambda$5(Room.kt:42)
+	at com.phonevr.Room.$r8$lambda$4GuSuDmW2HrdBZJ2xqy8IXL1fzg(Unknown Source:0)
+	at com.phonevr.Room$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1156)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)
+	at java.lang.Thread.run(Thread.java:1119)
+Caused by: com.google.ar.core.exceptions.FatalException
+	at java.lang.reflect.Constructor.newInstance0(Native Method)
+	at java.lang.reflect.Constructor.newInstance(Constructor.java:343)
+	at com.google.ar.core.Session.throwExceptionFromArStatus(Session.java:16)
+	at com.google.ar.core.Session.nativeCreateSessionAndWrapperWithFeatures(Native Method)
+	at com.google.ar.core.Session.<init>(Session.java:11)
+	at com.google.ar.core.Session.<init>(Session.java:4)
+	at com.phonevr.Room.start$lambda$5(Room.kt:36)
+	... 5 more
+
+Dec 30, 2026 7:52:48 PM  room tracker
+java.lang.Exception: com.google.ar.core.exceptions.FatalException
+	at com.phonevr.Room.start$lambda$5(Room.kt:42)
+	at com.phonevr.Room.$r8$lambda$4GuSuDmW2HrdBZJ2xqy8IXL1fzg(Unknown Source:0)
